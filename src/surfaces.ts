@@ -1,0 +1,123 @@
+import { dressWindows, shadeRavine } from './ravine';
+import { BufferAttribute, Mesh, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector3 } from 'three';
+
+// Tints are multiplied over near-black albedo; env is how much violet sky the stone reflects.
+const GOTHIC: Record<string, { file: string; tint: string; env: number; normal: number }> = {
+  masonry: { file: 'wall', tint: '#a49cb2', env: .35, normal: 1.4 },
+  paving: { file: 'paving', tint: '#77727f', env: 1.5, normal: .9 },
+  trim: { file: 'trim', tint: '#a39db0', env: .4, normal: 1.2 },
+  slate: { file: 'roof', tint: '#77778a', env: .6, normal: 1 },
+  oak: { file: 'oak', tint: '#74665f', env: .15, normal: 1.3 },
+};
+
+export function fortressSurfaces(anisotropy: number) {
+  const loader = new TextureLoader();
+  const cache = new Map<string, MeshStandardMaterial>();
+  return (mesh: Mesh) => {
+    const original = mesh.material;
+    if (!(original instanceof MeshStandardMaterial)) return;
+    const name = original.name;
+
+    if (name.includes('candlelight')) { dressWindows(mesh, original); return; }
+    if (name.includes('Rose')) { dressRoseWindow(mesh, original, loader); return; }
+    const family = name.includes('Basalt') ? 'marble' : name.startsWith('Stone') ? 'masonry' :
+      name.includes('worn edges') ? 'trim' : name.includes('slate') ? 'slate' :
+      name.includes('Iron') ? 'iron' : name.includes('oak') ? 'oak' : null;
+    if (!family) return;
+    // Each triangle gets planar UVs in world meters, including the unwrapped Blender batches.
+    const geometry = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
+    const positions = geometry.getAttribute('position');
+    const uv = new Float32Array(positions.count * 2);
+    const a = new Vector3(), b = new Vector3(), c = new Vector3();
+    let groupStart = 0, previous = -1;
+    const materials: MeshStandardMaterial[] = [];
+    for (const kind of family === 'masonry' ? ['masonry','paving'] : [family]) {
+      let material = cache.get(kind);
+      if (!material) {
+        material = original.clone();
+        const base = import.meta.env.BASE_URL + 'textures/';
+        const gothic = GOTHIC[kind];
+        if (gothic) {
+          // Generated black-stone set (see README): colour, normal and derived roughness.
+          const file = base + 'gothic-' + gothic.file;
+          material.map = loader.load(file + '.jpg');
+          material.normalMap = loader.load(file + '-normal.jpg');
+          material.roughnessMap = loader.load(file + '-rough.jpg');
+          material.color.set(gothic.tint);
+          material.roughness = 1;
+          material.envMapIntensity = gothic.env;
+          material.normalScale.setScalar(gothic.normal);
+        } else {
+          const url = base + kind;
+          const cliff = kind === 'marble';
+          material.color.setHex(0xffffff);
+          if (cliff) shadeRavine(material);
+          material.map = loader.load(cliff ? url+'-color.jpg' : url+'.jpg');
+          material.normalMap = loader.load(cliff ? url+'-normal.jpg' : url+'-normal.png');
+          if (cliff) material.roughnessMap = loader.load(url+'-rough.jpg');
+          material.roughness = kind === 'iron' ? .78 : .88;
+          material.envMapIntensity = cliff ? .25 : .2;
+          // Blackened, pitted iron: dark tint and low metalness so torches give a dull sheen, not a mirror.
+          if (kind === 'iron') { material.color.set('#4a454c'); material.metalness = .45; }
+        }
+        material.map.colorSpace = SRGBColorSpace;
+        for (const texture of [material.map,material.normalMap,material.roughnessMap]) {
+          if (!texture) continue;
+          texture.wrapS = texture.wrapT = RepeatWrapping;
+          texture.anisotropy = Math.min(anisotropy,8);
+        }
+        cache.set(kind,material);
+      }
+      materials.push(material);
+    }
+    // Reorder triangles by surface to keep a single draw per material.
+    const indices: number[][] = materials.map(()=>[]);
+    for (let i=0;i<positions.count;i+=3) {
+      a.fromBufferAttribute(positions,i); b.fromBufferAttribute(positions,i+1); c.fromBufferAttribute(positions,i+2);
+      const n=b.sub(a).cross(c.sub(a)).normalize();
+      const top=Math.abs(n.y)>.68;
+      indices[top && family==='masonry' ? 1 : 0].push(i,i+1,i+2);
+      for(let j=i;j<i+3;j++) {
+        const p=a.fromBufferAttribute(positions,j);
+        // Eight meters of quilted scanned stone. Offset courses by facade depth.
+        const wall = family === 'masonry' && !top;
+        const scale = wall ? 5 : family === 'marble' ? 7.5 : top && family === 'masonry' ? 3.5 : 3;
+        uv[j*2]=(top?p.x:Math.abs(n.x)>Math.abs(n.z)?-p.z*Math.sign(n.x):p.x*Math.sign(n.z))/scale;
+        if (wall) uv[j*2] += (Math.abs(n.x) > Math.abs(n.z) ? p.x : p.z) * 0.021;
+        uv[j*2+1]=(top?-p.z:p.y)/scale;
+      }
+    }
+    geometry.clearGroups();
+    for (const group of indices) {
+      previous++;
+      if(group.length) geometry.addGroup(groupStart,group.length,previous);
+      groupStart+=group.length;
+    }
+    geometry.setIndex(indices.flat());
+    geometry.setAttribute('uv',new BufferAttribute(uv,2));
+    mesh.geometry=geometry; mesh.material=materials;
+  };
+}
+
+/** Generated stained-glass rose window, lit from within. The disc faces +Z, so UVs are planar in x/y. */
+function dressRoseWindow(mesh: Mesh, material: MeshStandardMaterial, loader: TextureLoader) {
+  const geometry = mesh.geometry;
+  geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox!;
+  const positions = geometry.getAttribute('position');
+  const uv = new Float32Array(positions.count * 2);
+  for (let i = 0; i < positions.count; i++) {
+    uv[i*2] = (positions.getX(i) - min.x) / (max.x - min.x);
+    uv[i*2+1] = (positions.getY(i) - min.y) / (max.y - min.y);
+  }
+  geometry.setAttribute('uv', new BufferAttribute(uv, 2));
+  const glass = loader.load(import.meta.env.BASE_URL + 'textures/rose-window.jpg');
+  glass.colorSpace = SRGBColorSpace;
+  material.map = glass;
+  material.emissiveMap = glass;
+  material.color.set('#1a1418');
+  material.emissive.set(0xffffff);
+  material.emissiveIntensity = 1.5;
+  material.roughness = .3;
+  material.userData.flicker = 1.5;
+}

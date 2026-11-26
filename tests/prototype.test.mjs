@@ -1,0 +1,95 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import ts from 'typescript';
+import { PerspectiveCamera } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Octree } from 'three/addons/math/Octree.js';
+
+// Test the actual controller and Blender exports without needing a GPU/browser.
+const source = await readFile(new URL('../src/player.ts', import.meta.url), 'utf8');
+const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } }).outputText
+  .replace(/from ["']([^"']+)["']/g, (_, specifier) => `from '${import.meta.resolve(specifier)}'`);
+const { Player } = await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`);
+const level = JSON.parse(await readFile(new URL('../public/models/level.json', import.meta.url), 'utf8'));
+async function model(name) {
+  const bytes = await readFile(new URL(`../public/models/${name}.glb`, import.meta.url));
+  return new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
+}
+const colliders = await model('collision');
+const world = new Octree().fromGraphNode(colliders.scene);
+function makePlayer(spawn = level.spawn) {
+  const p = new Player(new PerspectiveCamera(), world);
+  p.reset(spawn);
+  for (let i = 0; i < 120; i++) p.update(1/120);
+  return p;
+}
+function simulate(player, seconds) {
+  for (let i = 0; i < seconds*120; i++) player.update(1/120);
+}
+
+test('visual export contains the complete fortress, bridge, and terrain', async () => {
+  const { scene } = await model('fortress');
+  const meshes = [];
+  scene.traverse(o => { if (o.isMesh) meshes.push(o); });
+  assert.ok(meshes.length >= 10, 'Lost material batches during export');
+  let vertexCount = 0;
+  for (const mesh of meshes) vertexCount += mesh.geometry.attributes.position.count;
+  assert.ok(vertexCount > 10000, `Unexpectedly small scene: ${vertexCount} vertices`);
+  assert.ok(level.torches.length >= 10);
+  assert.equal(level.units, 'meters');
+});
+
+test('spawn settles on the exported tunnel floor', () => {
+  const p = makePlayer();
+  assert.ok(p.grounded);
+  assert.ok(Math.abs(p.body.start.y - .34) < .03);
+  assert.equal(p.body.end.z, level.spawn[2]);
+});
+
+test('the entire center route reaches the gate without falling or snagging', () => {
+  const p = makePlayer();
+  p.keys.add('KeyW');
+  let lowest = Infinity;
+  for (let i = 0; i < 36*120; i++) { p.update(1/120); lowest = Math.min(lowest, p.body.start.y); }
+  assert.ok(lowest > .30, `Fell through the route: y=${lowest}`);
+  assert.ok(p.body.end.z < -21 && p.body.end.z > -23, `Stopped at z=${p.body.end.z}`);
+  assert.ok(p.body.end.z > level.end[2], 'Walked through the sealed door');
+});
+
+test('walking into the bridge parapet is blocked', () => {
+  const p = makePlayer([0,0,45]);
+  p.keys.add('KeyD'); simulate(p, 3);
+  assert.ok(p.body.end.x > 3 && p.body.end.x < 3.4, `Wall collision x=${p.body.end.x}`);
+  assert.ok(p.grounded);
+});
+
+test('jump leaves the floor and lands on it again', () => {
+  const p = makePlayer([0,0,45]);
+  const initial = p.body.start.y;
+  p.jump(); simulate(p,.2);
+  assert.ok(p.body.start.y > initial+.5);
+  assert.equal(p.grounded,false);
+  simulate(p,1);
+  assert.ok(p.grounded);
+  assert.ok(Math.abs(p.body.start.y-initial)<.02);
+});
+
+test('diagonal movement has the same speed as forward movement', () => {
+  const a = makePlayer([0,0,-8]); const b = makePlayer([0,0,-8]);
+  a.keys.add('KeyW'); b.keys.add('KeyW'); b.keys.add('KeyD');
+  const az = a.body.end.z, bz = b.body.end.z;
+  simulate(a,1); simulate(b,1);
+  const forward = Math.abs(a.body.end.z-az);
+  const diagonal = Math.hypot(b.body.end.x,b.body.end.z-bz);
+  assert.ok(Math.abs(forward-diagonal)<.02);
+});
+
+test('reset clears movement and returns to the spawn marker', () => {
+  const p = makePlayer([0,0,45]);
+  p.keys.add('KeyW'); simulate(p,1);
+  p.reset(level.spawn);
+  assert.equal(p.keys.size,0);
+  assert.equal(p.velocity.length(),0);
+  assert.equal(p.body.end.z,level.spawn[2]);
+});

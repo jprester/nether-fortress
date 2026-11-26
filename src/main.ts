@@ -1,0 +1,391 @@
+import { fortressSurfaces } from "./surfaces";
+import './style.css';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Octree } from 'three/addons/math/Octree.js';
+import { Player } from './player';
+import { AtmosphereAudio } from './audio';
+import { MOON_DIRECTION, createEmbers, createEnvironment, createFires, createMist, createPost, createSky } from './atmosphere';
+
+type Level = { spawn: number[]; end: number[]; torches: number[][]; units: string };
+const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+const canvas = $<HTMLCanvasElement>('#world');
+const overlay = $('#overlay');
+const enter = $<HTMLButtonElement>('#enter');
+const title = $('#title');
+const description = $('#description');
+const status = $('#load-status');
+const hud = $('#hud');
+const prompt = $('#prompt');
+const notice = $('#notice');
+const stats = $('#stats');
+let renderer: THREE.WebGLRenderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+} catch {
+  status.textContent = 'WebGL could not start. Try a desktop browser with hardware acceleration enabled.';
+  throw new Error('WebGL is unavailable');
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// Post-processing renders several passes; count the whole frame for Stats.
+renderer.info.autoReset = false;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#120b1c');
+scene.fog = new THREE.FogExp2('#2a1d3b', .0068);
+const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, .08, 700);
+camera.position.set(18, 10, 67);
+camera.lookAt(0, 24, -44);
+const world = new Octree();
+const player = new Player(camera, world);
+// The title uses a separate camera, so starting play does not inherit its angle.
+const preview = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, .1, 700);
+preview.position.set(14, 8, 66);
+preview.lookAt(-2, 24, -48);
+// Dev-only framing for screenshots: ?cam=x,y,z,targetX,targetY,targetZ&shot hides the UI.
+const params = new URLSearchParams(location.search);
+if (import.meta.env.DEV && params.has('cam')) {
+  const [x, y, z, tx, ty, tz] = params.get('cam')!.split(',').map(Number);
+  preview.position.set(x, y, z); preview.lookAt(tx, ty, tz);
+}
+if (import.meta.env.DEV && params.has('shot')) document.body.classList.add('shot');
+
+// Moonlight comes from behind the fortress; a faint violet fill keeps the facades legible.
+const hemisphere = new THREE.HemisphereLight('#7a68a6', '#120d18', 1.15);
+scene.add(hemisphere);
+const moonlight = new THREE.DirectionalLight('#b6a6e6', 2.2);
+// Lighting cheat: the visible moon sits behind the keep, but its light grazes the facades
+// from the upper left so the black stone still shows relief.
+moonlight.position.set(MOON_DIRECTION.x * 160, 120, 60);
+moonlight.target.position.set(0, 0, 10);
+moonlight.castShadow = true;
+moonlight.shadow.mapSize.set(2048, 2048);
+Object.assign(moonlight.shadow.camera, { left: -90, right: 90, top: 110, bottom: -110, near: 1, far: 340 });
+moonlight.shadow.bias = -.0005;
+moonlight.shadow.normalBias = .08;
+scene.add(moonlight, moonlight.target);
+const frontFill = new THREE.DirectionalLight('#7b6cb4', .95);
+frontFill.position.set(30, 55, 90);
+scene.add(frontFill);
+
+const sky = createSky();
+scene.add(sky.mesh);
+scene.environment = createEnvironment(renderer, sky.material);
+scene.environmentIntensity = .45;
+const updateMist = createMist(scene);
+// Something vast calls from the abyss now and then; it is never seen.
+const abyssVoices = [new THREE.Vector3(-420, 40, -250), new THREE.Vector3(-60, -40, 30), new THREE.Vector3(70, -45, 20)];
+const post = createPost(renderer, scene, preview);
+if (import.meta.env.DEV && params.has("nobloom")) post.bloom.enabled = false;
+let fires: ReturnType<typeof createFires> | undefined;
+let lastLightning = 0;
+const LIGHT_POOL = 10;
+let torchPositions: THREE.Vector3[] = [];
+const torchOrder: number[] = [];
+const torchDistance: number[] = [];
+const lightFocus = new THREE.Vector3();
+// Materials lit by candles from within, such as the rose window.
+const flickering: THREE.MeshStandardMaterial[] = [];
+let embers: ReturnType<typeof createEmbers> | undefined;
+
+const audio = new AtmosphereAudio();
+const lights: THREE.PointLight[] = [];
+let level: Level;
+let ready = false;
+let started = false;
+let completed = false;
+let active = false;
+let dragLook = false;
+let dragging = false;
+let highQuality = true;
+let showStats = false;
+let nearGate = false;
+let noticeTimeout: ReturnType<typeof setTimeout>;
+let stepDistance = 0;
+let frames = 0;
+let frameElapsed = 0;
+let fps = 0;
+let last = performance.now();
+let accumulator = 0;
+const fixedDt = 1 / 120;
+const oldPosition = new THREE.Vector3();
+const gatePosition = new THREE.Vector3();
+const facing = new THREE.Vector3();
+const toGate = new THREE.Vector3();
+
+function notify(message: string) {
+  notice.textContent = message; notice.hidden = false;
+  clearTimeout(noticeTimeout);
+  noticeTimeout = setTimeout(() => { notice.hidden = true; }, 4500);
+}
+function pause() {
+  active = false;
+  dragging = false;
+  accumulator = 0;
+  player.clearInput();
+  hud.hidden = true;
+  overlay.hidden = false;
+  document.body.classList.remove('playing');
+  if (!completed && started) {
+    title.innerHTML = 'The fortress<br /><em>can wait.</em>';
+    description.innerHTML = 'Your journey is paused.<br />Return when you are ready.';
+    $('#enter-label').textContent = 'Continue the crossing';
+  }
+}
+function begin(drag = false) {
+  dragLook = drag;
+  active = true; started = true;
+  overlay.hidden = true; hud.hidden = false;
+  document.body.classList.add('playing');
+  $('#footer-note').textContent = 'REACH THE SEALED GATE';
+  if (drag) notify('Click and drag to look around. WASD to move. Escape to pause.');
+}
+function reset() {
+  player.reset(level.spawn);
+  completed = false;
+  document.body.classList.remove('complete');
+  stepDistance = 0;
+  status.textContent = 'A short exploration · Headphones recommended';
+}
+function finish() {
+  completed = true;
+  active = false;
+  audio.seal();
+  title.innerHTML = 'Some doors<br /><em>remain closed.</em>';
+  description.innerHTML = 'You have reached the fortress.<br />The journey ends here. For now.';
+  $('#enter-label').textContent = 'Walk the path again';
+  status.textContent = 'The approach · Exploration complete';
+  document.body.classList.add('complete');
+  document.exitPointerLock();
+  pause();
+}
+enter.addEventListener('click', () => {
+  if (!ready) return;
+  if (!started || completed) reset();
+  // Pointer lock must be requested directly from the user's click gesture.
+  if (!canvas.requestPointerLock) { begin(true); return; }
+  try {
+    const request = canvas.requestPointerLock();
+    request?.catch(() => { if (!active) begin(true); });
+  } catch { begin(true); }
+});
+document.addEventListener('pointerlockchange', () => {
+  if (document.pointerLockElement === canvas) {
+    begin();
+  } else if (!dragLook) pause();
+});
+document.addEventListener('pointerlockerror', () => { if (!active) begin(true); });
+canvas.addEventListener('mousedown', (event) => { if (active && dragLook && event.button === 0) { dragging = true; event.preventDefault(); } });
+document.addEventListener('mouseup', () => { dragging = false; });
+document.addEventListener('mousemove', (event) => { if (active && (!dragLook || dragging)) player.look(event.movementX, event.movementY); });
+document.addEventListener('keydown', (event) => {
+  if (!active) return;
+  if (event.code === 'Escape') { document.exitPointerLock(); pause(); return; }
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) event.preventDefault();
+  player.keys.add(event.code);
+  if (event.code === 'Space' && !event.repeat) player.jump();
+  if (event.code === 'KeyR') { reset(); notify('Returned to the passage.'); }
+  if (event.code === 'KeyE' && nearGate) finish();
+});
+document.addEventListener('keyup', (event) => player.keys.delete(event.code));
+window.addEventListener('blur', () => { player.clearInput(); if (active) { document.exitPointerLock(); pause(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && active) { document.exitPointerLock(); pause(); } });
+// Sound is on by default and starts with the first click or key press anywhere.
+const unlockAudio = () => { audio.unlock().catch(() => notify('Audio could not start in this browser.')); };
+document.addEventListener('pointerdown', unlockAudio, { once: true });
+document.addEventListener('keydown', unlockAudio, { once: true });
+$('#sound').addEventListener('click', async () => {
+  try {
+    const on = await audio.toggle();
+    $('#sound').textContent = on ? 'SOUND ON' : 'SOUND OFF';
+    $('#sound').setAttribute('aria-pressed', String(on));
+  } catch { notify('Audio could not start in this browser.'); }
+});
+$('#quality').addEventListener('click', () => {
+  highQuality = !highQuality;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, highQuality ? 1.5 : 1));
+  post.setPixelRatio(renderer.getPixelRatio());
+  post.bloom.enabled = highQuality;
+  renderer.shadowMap.enabled = highQuality;
+  moonlight.castShadow = highQuality;
+  renderer.shadowMap.needsUpdate = true;
+  $('#quality').textContent = highQuality ? 'QUALITY HIGH' : 'QUALITY LOW';
+  scene.traverse((object) => {
+    if (object instanceof THREE.Mesh) {
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      materials.forEach((material) => { material.needsUpdate = true; });
+    }
+  });
+});
+$('#stats-toggle').addEventListener('click', () => {
+  showStats = !showStats; stats.hidden = !showStats;
+  $('#stats-toggle').setAttribute('aria-pressed', String(showStats));
+});
+window.addEventListener('resize', () => {
+  camera.aspect = preview.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix(); preview.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  post.setSize(innerWidth, innerHeight);
+});
+
+async function load() {
+  const loader = new GLTFLoader();
+  try {
+    const [visual, colliders, response] = await Promise.all([
+      loader.loadAsync(`${import.meta.env.BASE_URL}models/fortress.glb`),
+      loader.loadAsync(`${import.meta.env.BASE_URL}models/collision.glb`),
+      fetch(`${import.meta.env.BASE_URL}models/level.json`),
+    ]);
+    if (!response.ok) throw new Error('Level metadata could not be loaded.');
+    level = await response.json() as Level;
+    if (!Array.isArray(level.spawn) || !Array.isArray(level.end)) throw new Error('Invalid level markers.');
+    const surface = fortressSurfaces(renderer.capabilities.getMaxAnisotropy());
+    visual.scene.traverse((object) => {
+      if (object instanceof THREE.Mesh) surface(object);
+      if (object instanceof THREE.Mesh && !Array.isArray(object.material) && object.material.userData.flicker) flickering.push(object.material);
+      if (object instanceof THREE.Mesh) { object.castShadow = true; object.receiveShadow = true; }
+    });
+    scene.add(visual.scene);
+    colliders.scene.updateMatrixWorld(true);
+    world.fromGraphNode(colliders.scene);
+    colliders.scene.traverse((object) => {
+      if (object instanceof THREE.Mesh) { object.geometry.dispose(); }
+    });
+    gatePosition.fromArray(level.end);
+    player.reset(level.spawn);
+    const firePositions = level.torches.map((p) => new THREE.Vector3().fromArray(p));
+    torchPositions = firePositions;
+    // A small pool of real lights follows the torches nearest the camera; every flame still glows.
+    // Each point light costs every lit pixel, so a fixed pool keeps the shaders cheap.
+    for (let i = 0; i < LIGHT_POOL; i++) {
+      const light = new THREE.PointLight('#ff8a35', 0, 13, 1.6);
+      lights.push(light); scene.add(light);
+    }
+    // Nothing that casts shadows moves, so the shadow map is drawn once.
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
+    fires = createFires(firePositions);
+    audio.setTorches(firePositions);
+    embers = createEmbers(firePositions);
+    scene.add(fires.mesh, embers.points);
+    ready = true;
+    enter.disabled = false;
+    $('#enter-label').textContent = 'Enter the fortress';
+    status.textContent = 'A short exploration · Headphones recommended';
+    $('#footer-note').textContent = 'AN ATMOSPHERIC EXPLORATION';
+  } catch (error) {
+    console.error(error);
+    status.textContent = 'The world could not load. Run npm run scene:generate, then refresh.';
+    $('#enter-label').textContent = 'World unavailable';
+  }
+}
+
+function assignTorchLights(view: THREE.Camera, time: number) {
+  if (!torchPositions.length) return;
+  // Rank by distance to a point ahead of the camera: torches in front are the ones whose
+  // pools and wet-stone reflections are actually visible.
+  view.getWorldDirection(lightFocus).multiplyScalar(18).add(view.position);
+  torchPositions.forEach((p, i) => { torchOrder[i] = i; torchDistance[i] = p.distanceToSquared(lightFocus); });
+  torchOrder.length = torchPositions.length;
+  torchOrder.sort((a, b) => torchDistance[a] - torchDistance[b]);
+  // Lights fade out before they are reassigned, so the pool never pops.
+  const edge = Math.sqrt(torchDistance[torchOrder[Math.min(LIGHT_POOL, torchOrder.length - 1)]] ?? 1e9);
+  lights.forEach((light, slot) => {
+    const index = torchOrder[slot];
+    if (index === undefined) { light.intensity = 0; return; }
+    light.position.copy(torchPositions[index]).y += .5;
+    const fade = THREE.MathUtils.clamp((edge - Math.sqrt(torchDistance[index])) / 5, 0, 1);
+    light.intensity = (30 + Math.sin(time * 5 + index * 7) * 4 + Math.sin(time * 13 + index) * 2) * fade;
+  });
+}
+
+let lastFrame = 0;
+function animate(now: number) {
+  requestAnimationFrame(animate);
+  // Cap at 60 FPS while playing (120 Hz displays would otherwise double the GPU work),
+  // and 30 FPS behind the title and pause screens.
+  const interval = active ? 1000 / 60 : 1000 / 30;
+  if (now - lastFrame < interval - 2) return;
+  lastFrame = now;
+  const dt = Math.min((now - last) / 1000, .1);
+  last = now;
+  const time = now / 1000;
+  const lightning = sky.update(time);
+  if (lightning > 0 && lastLightning === 0) audio.thunder();
+  lastLightning = lightning;
+  hemisphere.intensity = 1.15 + lightning * 1.6;
+  frontFill.intensity = .95 + lightning * 1.2;
+  updateMist(time);
+  fires?.update(time);
+  flickering.forEach((m) => { m.emissiveIntensity = m.userData.flicker * (.9 + .06 * Math.sin(time * 3.1) + .04 * Math.sin(time * 7.7)); });
+  embers?.update(time, renderer.getPixelRatio());
+  assignTorchLights(started ? camera : preview, time);
+  if (active && ready) {
+    accumulator += dt;
+    oldPosition.copy(player.body.end);
+    while (accumulator >= fixedDt) { player.update(fixedDt); accumulator -= fixedDt; }
+    if (player.body.start.y < -30) { reset(); notify('The chasm returned you to the passage.'); }
+    const walked = Math.hypot(player.body.end.x - oldPosition.x, player.body.end.z - oldPosition.z);
+    if (player.grounded) {
+      stepDistance += walked;
+      if (stepDistance > 2) { audio.footstep(); stepDistance = 0; }
+    }
+    camera.getWorldDirection(facing);
+    toGate.copy(gatePosition).sub(camera.position);
+    nearGate = toGate.length() < 4.4 && toGate.normalize().dot(facing) > .6;
+    prompt.hidden = !nearGate;
+    const z = player.body.end.z;
+    $('#location-name').textContent = z > 85 ? 'The forgotten passage' : z > 69 ? 'The outer gatehouse' : z > 6 ? 'The crossing' : z > -14 ? 'The silent forecourt' : 'The sealed gate';
+  }
+  const view = started ? camera : preview;
+  // Wind is strongest out on the open bridge, muffled inside the passage.
+  const z = view.position.z;
+  audio.update(view, z > 86 ? .1 : z > 6 ? 1 : .6);
+  audio.maybeMoan(abyssVoices);
+  renderer.info.reset();
+  sky.mesh.position.copy(view.position);
+  post.render(view, time);
+  frames++; frameElapsed += dt;
+  if (frameElapsed > .6) {
+    fps = Math.round(frames / frameElapsed); frames = 0; frameElapsed = 0;
+    if (showStats) stats.textContent = `${fps} FPS\n${renderer.info.render.calls} draw calls\n${renderer.info.render.triangles.toLocaleString()} triangles\n${highQuality ? 'High' : 'Low'} quality\n${camera.position.toArray().map(n => n.toFixed(1)).join(' / ')}`;
+  }
+}
+void load();
+requestAnimationFrame(animate);
+
+// Read-only diagnostics for QA. Gameplay still uses real keyboard and mouse input.
+Object.defineProperty(window, '__fortress', { get: () => ({
+  ready, active, started, completed, nearGate, fps,
+  player: { position: player.body.end.toArray(), grounded: player.grounded },
+  draws: renderer.info.render.calls, triangles: renderer.info.render.triangles,
+}) });
+
+// Dev-only GPU benchmark: renders frames back-to-back, waiting for the GPU each time.
+if (import.meta.env.DEV) Object.assign(window, { __bench: (frames = 60, part = 'all') => {
+  const gl = renderer.getContext();
+  const view = started ? camera : preview;
+  const saved = { bloom: post.bloom.enabled, shadows: renderer.shadowMap.enabled };
+  if (part === 'nobloom') post.bloom.enabled = false;
+  if (part === 'noshadow') renderer.shadowMap.enabled = false;
+  const hidden: THREE.Object3D[] = [];
+  if (part === 'nosky') hidden.push(sky.mesh);
+  if (part === 'nomist') scene.traverse((o) => { if (o instanceof THREE.Mesh && o.geometry instanceof THREE.PlaneGeometry && o.rotation.x !== 0) hidden.push(o); });
+  if (part === 'nolights') hidden.push(...lights);
+  if (part === 'nofx') { if (fires) hidden.push(fires.mesh); if (embers) hidden.push(embers.points); }
+  hidden.forEach((o) => { o.visible = false; });
+  post.render(view, 1); gl.finish();
+  const start = performance.now();
+  for (let i = 0; i < frames; i++) { sky.mesh.position.copy(view.position); post.render(view, i / 60); }
+  gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+  const ms = (performance.now() - start) / frames;
+  post.bloom.enabled = saved.bloom; renderer.shadowMap.enabled = saved.shadows;
+  hidden.forEach((o) => { o.visible = true; });
+  return Math.round(ms * 100) / 100;
+} });

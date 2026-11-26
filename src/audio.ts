@@ -1,0 +1,169 @@
+import type { Camera, Vector3 } from 'three';
+import { Vector3 as V3 } from 'three';
+
+/**
+ * Generated soundscape (Stable Audio 3, files in public/audio): wind, spatial torch fire,
+ * footsteps, distant moans, thunder and a very quiet dark-ambient bed.
+ */
+const FILES = ['wind', 'torch', 'music', 'steps', 'seal', 'moan-1', 'moan-2', 'thunder-1', 'thunder-2'] as const;
+type Sound = typeof FILES[number];
+const STEP_SLOT = .6, STEP_COUNT = 10;
+
+export class AtmosphereAudio {
+  private context?: AudioContext;
+  private master?: GainNode;
+  private reverb?: ConvolverNode;
+  private windGain?: GainNode;
+  private buffers = new Map<Sound, AudioBuffer>();
+  private loading?: Promise<void>;
+  private torches: Vector3[] = [];
+  private torchesStarted = false;
+  private nextMoan = 0;
+  private lastStep = -1;
+  private readonly forward = new V3();
+  enabled = true;
+
+  /** Torch positions get one looping, spatialized fire source each once sound is on. */
+  setTorches(positions: Vector3[]) { this.torches = positions; this.startTorches(); }
+
+  /** Browsers only allow audio after a user gesture, so sound (on by default) starts on the first one. */
+  async unlock() {
+    if (!this.context) this.init();
+    await this.context!.resume();
+    this.master!.gain.setTargetAtTime(this.enabled ? .9 : 0, this.context!.currentTime, .6);
+  }
+
+  async toggle() {
+    this.enabled = !this.enabled;
+    await this.unlock();
+    if (this.enabled) await this.loading;
+    return this.enabled;
+  }
+
+  private init() {
+    const ctx = this.context = new AudioContext();
+    this.master = ctx.createGain();
+    this.master.gain.value = 0;
+    this.master.connect(ctx.destination);
+    // A long dark hall impulse for moans and thunder echoing around the chasm.
+    this.reverb = ctx.createConvolver();
+    const length = ctx.sampleRate * 4.5;
+    const impulse = ctx.createBuffer(2, length, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const data = impulse.getChannelData(c);
+      for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, 3.2);
+    }
+    this.reverb.buffer = impulse;
+    const wet = ctx.createGain(); wet.gain.value = .45;
+    this.reverb.connect(wet).connect(this.master);
+    this.loading = Promise.all(FILES.map(async (name) => {
+      try {
+        const response = await fetch(`${import.meta.env.BASE_URL}audio/${name}.mp3`);
+        this.buffers.set(name, await ctx.decodeAudioData(await response.arrayBuffer()));
+      } catch (error) { console.warn(`Sound ${name} unavailable`, error); }
+    })).then(() => this.startBeds());
+  }
+
+  private loopSource(name: Sound, gain: number, destination: AudioNode, offset = 0) {
+    const ctx = this.context!, buffer = this.buffers.get(name);
+    if (!buffer) return undefined;
+    const source = ctx.createBufferSource();
+    source.buffer = buffer; source.loop = true;
+    // Skip MP3 encoder padding at both ends; the files are crossfaded so the seam is silent.
+    source.loopStart = .06; source.loopEnd = buffer.duration - .06;
+    const level = ctx.createGain(); level.gain.value = gain;
+    source.connect(level).connect(destination);
+    source.start(0, .06 + offset % (buffer.duration - .2));
+    return level;
+  }
+
+  private startBeds() {
+    const ctx = this.context!;
+    this.windGain = this.loopSource('wind', .55, this.master!);
+    const music = this.loopSource('music', 0, this.master!);
+    // The music arrives slowly and stays far beneath the wind.
+    music?.gain.setTargetAtTime(.22, ctx.currentTime + 2, 8);
+    this.nextMoan = ctx.currentTime + 12 + Math.random() * 15;
+    this.startTorches();
+  }
+
+  private startTorches() {
+    const ctx = this.context;
+    if (!ctx || this.torchesStarted || !this.buffers.has('torch') || !this.torches.length) return;
+    this.torchesStarted = true;
+    const duration = this.buffers.get('torch')!.duration;
+    this.torches.forEach((p) => {
+      const panner = new PannerNode(ctx, {
+        panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 1.6, rolloffFactor: 1.6, maxDistance: 60,
+        positionX: p.x, positionY: p.y, positionZ: p.z,
+      });
+      panner.connect(this.master!);
+      this.loopSource('torch', .8, panner, Math.random() * duration);
+    });
+  }
+
+  /** Follow the camera; `exposure` (0..1) raises the wind out on the open bridge. */
+  update(camera: Camera, exposure: number) {
+    const ctx = this.context;
+    if (!ctx || !this.enabled) return;
+    const l = ctx.listener, t = ctx.currentTime;
+    camera.getWorldDirection(this.forward);
+    if (l.positionX) {
+      l.positionX.setTargetAtTime(camera.position.x, t, .03); l.positionY.setTargetAtTime(camera.position.y, t, .03);
+      l.positionZ.setTargetAtTime(camera.position.z, t, .03);
+      l.forwardX.setTargetAtTime(this.forward.x, t, .03); l.forwardY.setTargetAtTime(this.forward.y, t, .03);
+      l.forwardZ.setTargetAtTime(this.forward.z, t, .03);
+    } else {
+      l.setPosition(camera.position.x, camera.position.y, camera.position.z);
+      l.setOrientation(this.forward.x, this.forward.y, this.forward.z, 0, 1, 0);
+    }
+    this.windGain?.gain.setTargetAtTime(.25 + exposure * .45, t, 1.5);
+  }
+
+  /** Occasionally something vast calls out from one of the given places. */
+  maybeMoan(sources: Vector3[]) {
+    const ctx = this.context;
+    if (!ctx || !this.enabled || ctx.currentTime < this.nextMoan || !sources.length) return;
+    this.nextMoan = ctx.currentTime + 28 + Math.random() * 40;
+    const from = sources[Math.floor(Math.random() * sources.length)];
+    this.oneShot(Math.random() < .5 ? 'moan-1' : 'moan-2', .55, .7 + Math.random() * .25, from);
+  }
+
+  footstep() {
+    const ctx = this.context, buffer = this.buffers.get('steps');
+    if (!this.enabled || !ctx || !buffer) return;
+    let index = Math.floor(Math.random() * STEP_COUNT);
+    if (index === this.lastStep) index = (index + 1) % STEP_COUNT;
+    this.lastStep = index;
+    const source = ctx.createBufferSource(); source.buffer = buffer;
+    source.playbackRate.value = .92 + Math.random() * .16;
+    const gain = ctx.createGain(); gain.gain.value = .33 + Math.random() * .09;
+    source.connect(gain).connect(this.master!);
+    source.start(0, index * STEP_SLOT, STEP_SLOT - .05);
+  }
+
+  /** Thunder follows the flash after a delay that suggests distance. */
+  thunder() {
+    if (!this.enabled) return;
+    const delay = .6 + Math.random() * 2.2;
+    this.oneShot(Math.random() < .5 ? 'thunder-1' : 'thunder-2', .75 - delay * .12, .85 + Math.random() * .2, undefined, delay);
+  }
+
+  seal() { this.oneShot('seal', .9, 1); }
+
+  private oneShot(name: Sound, level: number, rate: number, position?: Vector3, delay = 0) {
+    const ctx = this.context, buffer = this.buffers.get(name);
+    if (!ctx || !buffer || !this.master) return;
+    const source = ctx.createBufferSource(); source.buffer = buffer; source.playbackRate.value = rate;
+    const gain = ctx.createGain(); gain.gain.value = level;
+    let out: AudioNode = gain;
+    if (position) {
+      const panner = new PannerNode(ctx, { panningModel: 'HRTF', distanceModel: 'linear', refDistance: 1, maxDistance: 2000, rolloffFactor: .3,
+        positionX: position.x, positionY: position.y, positionZ: position.z });
+      gain.connect(panner); out = panner;
+    }
+    source.connect(gain);
+    out.connect(this.master); out.connect(this.reverb!);
+    source.start(ctx.currentTime + delay + .01, .05);
+  }
+}

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b1016" />
+    <meta name="description" content="A playable, low-poly dark fantasy fortress approach. Built in Blender, explored in three.js." />
+    <title>Dark Fortress — The Approach</title>
+    <link rel="icon" type="image/svg+xml" href="/sigil.svg" />
+  </head>
+  <body>
+    <canvas id="world" aria-label="First-person fortress exploration"></canvas>
+    <div class="vignette" aria-hidden="true"></div>
+    <header class="masthead">
+      <a class="wordmark" href="./" aria-label="Dark Fortress home"><span class="sigil">✧</span> DARK FORTRESS</a>
+      <span class="edition">THE APPROACH <span class="divider">/</span> PROTOTYPE 01</span>
+    </header>
+    <main id="overlay">
+      <section class="title-panel" aria-labelledby="title">
+        <p class="eyebrow">A SHORT JOURNEY INTO THE UNKNOWN</p>
+        <h1 id="title">Beyond the<br /><em>last light.</em></h1>
+        <p id="description">Across the bridge, an ancient fortress waits.<br />Follow the embers. Reach the sealed gate.</p>
+        <button id="enter" disabled><span id="enter-label">Preparing the world</span><span class="button-mark">✧</span></button>
+        <p class="load-status" id="load-status" role="status">Loading the fortress…</p>
+        <div class="controls"><span><kbd>W A S D</kbd> move</span><span><kbd>MOUSE</kbd> look</span><span><kbd>SPACE</kbd> jump</span></div>
+      </section>
+      <div class="chapter-note"><span class="note-rule"></span><p>A forgotten crossing.<br />A place that should have stayed asleep.</p></div>
+    </main>
+    <div id="hud" hidden>
+      <div class="crosshair" aria-hidden="true"></div>
+      <div class="location"><span class="eyebrow">YOUR PATH</span><span id="location-name">The forgotten passage</span></div>
+      <div id="prompt" role="status" hidden><kbd>E</kbd> Touch the seal</div>
+      <div class="play-controls"><kbd>SHIFT</kbd> run <span>·</span> <kbd>R</kbd> restart <span>·</span> <kbd>ESC</kbd> pause</div>
+    </div>
+    <footer><span id="footer-note">AN ATMOSPHERIC EXPLORATION</span><div class="footer-actions"><button id="sound" aria-pressed="true">SOUND ON</button><button id="quality">QUALITY HIGH</button><button id="stats-toggle" aria-pressed="false">STATS</button></div></footer>
+    <output id="stats" hidden></output>
+    <div id="notice" role="status" hidden></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

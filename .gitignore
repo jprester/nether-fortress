@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.DS_Store
+*.blend1
+*.blend2
+.blender-cache/
+__pycache__/
+*.pyc
+
+# Unused older textures, kept locally but out of git and builds
+archive/

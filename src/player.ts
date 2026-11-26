@@ -1,0 +1,70 @@
+import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
+import { Capsule } from 'three/addons/math/Capsule.js';
+import { Octree } from 'three/addons/math/Octree.js';
+
+export class Player {
+  readonly body = new Capsule(new Vector3(), new Vector3(), .34);
+  readonly velocity = new Vector3();
+  readonly keys = new Set<string>();
+  grounded = false;
+  yaw = 0;
+  pitch = 0;
+  private jumpQueued = false;
+  private readonly forward = new Vector3();
+  private readonly right = new Vector3();
+  private readonly direction = new Vector3();
+  private readonly movement = new Vector3();
+  constructor(readonly camera: PerspectiveCamera, readonly world: Octree) {
+    camera.rotation.order = 'YXZ';
+  }
+  reset(spawn: number[]) {
+    this.body.start.set(spawn[0], spawn[1] + .35, spawn[2]);
+    this.body.end.set(spawn[0], spawn[1] + 1.4, spawn[2]);
+    this.velocity.set(0, 0, 0);
+    this.yaw = this.pitch = 0;
+    this.grounded = false;
+    this.clearInput();
+    this.syncCamera();
+  }
+  clearInput() { this.keys.clear(); this.jumpQueued = false; }
+  jump() { this.jumpQueued = true; }
+  look(dx: number, dy: number) {
+    this.yaw -= dx * .0019;
+    this.pitch = MathUtils.clamp(this.pitch - dy * .0019, -1.48, 1.48);
+  }
+  update(dt: number) {
+    this.forward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+    this.right.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    this.direction.set(0, 0, 0);
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) this.direction.add(this.forward);
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) this.direction.sub(this.forward);
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) this.direction.sub(this.right);
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) this.direction.add(this.right);
+    this.direction.normalize();
+    const speed = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? 7.8 : 4.4;
+    const response = 1 - Math.exp(-(this.grounded ? 14 : 3) * dt);
+    this.velocity.x = MathUtils.lerp(this.velocity.x, this.direction.x * speed, response);
+    this.velocity.z = MathUtils.lerp(this.velocity.z, this.direction.z * speed, response);
+    if (this.jumpQueued && this.grounded) this.velocity.y = 6.3;
+    this.jumpQueued = false;
+    this.velocity.y -= 19 * dt;
+    this.movement.copy(this.velocity).multiplyScalar(dt);
+    this.body.translate(this.movement);
+    this.grounded = false;
+    // Iterate at corners so floor and wall contacts both resolve.
+    for (let i = 0; i < 4; i++) {
+      const hit = this.world.capsuleIntersect(this.body);
+      if (!hit) break;
+      if (hit.normal.y > .5) this.grounded = true;
+      const intoSurface = this.velocity.dot(hit.normal);
+      if (intoSurface < 0) this.velocity.addScaledVector(hit.normal, -intoSurface);
+      this.body.translate(hit.normal.multiplyScalar(hit.depth + .00001));
+    }
+    this.syncCamera();
+  }
+  syncCamera() {
+    this.camera.position.copy(this.body.end);
+    this.camera.position.y += .22;
+    this.camera.rotation.set(this.pitch, this.yaw, 0);
+  }
+}

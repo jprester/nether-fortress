@@ -1,6 +1,10 @@
-# Dark Fortress — The Approach
+# Nether Fortress — The Approach
 
-A small first-person dark fantasy environment: passage → gatehouse → bridge → forecourt → sealed gate. This is the first playable blockout, with low-poly architecture, moonlight, fog, braziers, and a gate interaction. Combat and castle interiors are outside this version.
+A short first-person walk in the browser: from a torchlit passage, across a bridge over a misty abyss, to the sealed gate of a black gothic cathedral-fortress under an alien storm sky. Built in three.js, with a procedural Blender scene and locally generated textures and sound.
+
+**Play:** https://www.jankoprester.com/nether-fortress/ (desktop, keyboard and mouse)
+
+This is prototype 01: an atmospheric exploration, with no enemies or interiors yet. Direction and next steps are in [`docs/PLAN.md`](docs/PLAN.md).
 
 ## Play locally
 
@@ -22,9 +26,76 @@ Open the Local URL printed by Vite. Click **Enter the fortress**.
 | Space | Jump |
 | E | Touch the seal when looking at the nearby main gate |
 | R | Restart from the passage |
-| Escape | Pause / release mouse |
+| Escape | Pause / release mouse; closes Settings |
 
-Sound is on by default and starts with your first click or key press (browsers block audio before that); the Sound button mutes it. It is a generated soundscape (`public/audio/`, made locally with Stable Audio 3): wind that grows stronger on the open bridge, spatialized torch fire, footsteps on wet stone, distant moans from the abyss, thunder after lightning, and a very quiet dark-ambient bed. Headphones recommended. Settings (footer) has volume sliders for master, music, ambience and footsteps, mouse sensitivity, invert look, field of view, and a quality preset (high, medium, low); choices are saved in the browser. Stats displays FPS, draw calls, triangles, and position. Desktop keyboard and mouse are required; touch controls are not implemented.
+**Footer buttons**
+
+- **Sound:** on by default. It starts with the first click or key press, since browsers block audio before that. The button mutes it.
+- **Settings:** volume for master, music, ambience and footsteps; mouse sensitivity and invert look; field of view; and a quality preset (high, medium, low). Choices are saved in the browser.
+- **Stats:** FPS, draw calls, triangles, quality and camera position.
+
+Touch controls are not implemented.
+
+## Project layout
+
+| Path | What it holds |
+| --- | --- |
+| `src/main.ts` | Renderer, lights, game loop, input, UI, torch-light pool, frame cap |
+| `src/atmosphere.ts` | Sky (clouds, vortex, moon, crescent world, lightning), environment reflections, mist, fire, embers, post-processing |
+| `src/surfaces.ts` | Runtime materials: texture set per Blender material, planar UVs, rose window |
+| `src/ravine.ts` | Cliff shading and the candlelit window atlas |
+| `src/audio.ts` | Web Audio soundscape: music/ambience/footstep buses, spatial torches, moans, thunder |
+| `src/settings.ts` | Settings defaults, persistence and panel binding |
+| `src/player.ts` | Capsule first-person controller (tested headlessly) |
+| `scripts/blender/` | Procedural scene generator and exporter |
+| `scenes/` | Editable `.blend` files (`dark-fortress.pre-gothic.blend` is the original blockout) |
+| `public/models/` | Exported `fortress.glb`, `collision.glb`, `level.json` |
+| `public/textures/`, `public/audio/` | Generated assets used by the game |
+| `archive/` | Unused older textures, kept locally (gitignored) |
+| `docs/PLAN.md` | Vision, status, roadmap and open questions |
+
+## Look and atmosphere
+
+- **Architecture** (`scripts/blender/generate_scene.py`): gothic helpers build the cathedral-fortress:
+  - `gothic_tower`: square shafts with stepped buttresses, pinnacles and needle spires; optionally a glowing lantern top.
+  - `needle` and `pinnacle`: spires and small spikes.
+  - `prism`: gables and roofs.
+  - `strut`: flying buttresses and sconce braces.
+  - `lancets`: rows of windows.
+  - `battlements`: merlons along wall tops.
+  - `torch`: an iron fire bowl with a visible support (`stand`, `wall` or `surface`).
+
+  Window boxes must face +Z to receive the candlelit atlas.
+- **Textures** (`public/textures/`):
+  - `gothic-*` (wall, paving, trim, roof, oak): made with the local image model (`img --tile`), normals by `texmaps`. Roughness is derived from height, so low spots on the paving stay wet and glossy.
+  - Tints and reflectivity live in `GOTHIC` in `src/surfaces.ts`.
+  - `rose-window.jpg` is a generated stained-glass window mapped onto the keep's rose disc.
+- **Sky and light** (`src/atmosphere.ts`, `src/main.ts`):
+  - Domain-warped clouds spiral into a vortex above the keep; a veiled crescent world hangs low on the right.
+  - Lightning every 5–16 s also flashes the scene lights.
+  - The visible moon sits behind the keep, but the moonlight is cheated to graze the facades from the upper left.
+  - Bloom and a violet/warm split-tone grade finish the image.
+- **Sound** (`public/audio/`, generated locally with Stable Audio 3):
+  - Wind grows stronger on the open bridge.
+  - Torch fire is spatialized.
+  - Footsteps are a 10-step sprite.
+  - Distant moans sound every 30–70 s; thunder follows lightning.
+  - The music is a very quiet dark-ambient bed (226 s loop).
+  - Loops are crossfaded. Prompts and alternative takes are not in the repo.
+
+## Performance
+
+- Rendering is capped at 60 FPS while playing and 30 FPS on the title and pause screens. 120 Hz displays would otherwise double the GPU work.
+- The shadow map is drawn once; nothing that casts shadows moves.
+- A pool of 10 point lights follows the torches ahead of the camera, ranked by distance to a point 18 m in front of it. Every flame still glows.
+- The sky is drawn after the scenery, so the depth test skips hidden sky pixels.
+
+Measured on an M5 at 2400×1350: about 4.3–5.5 ms of GPU time per frame. The sky (~1.3 ms) and point lights (~1–1.5 ms) are the largest costs.
+
+Dev-only helpers:
+
+- `__bench(120)` in the console times GPU frames in ms. `__bench(120, 'nosky' | 'nolights' | 'nobloom' | 'noshadow' | 'nomist' | 'nofx')` isolates a feature's cost.
+- `?cam=x,y,z,tx,ty,tz&shot` positions the title camera and hides the UI. `&nobloom` disables bloom.
 
 ## Automated Blender → three.js workflow
 
@@ -37,19 +108,13 @@ The editable source is `scenes/dark-fortress.blend`. Generated browser assets li
 3. Run `npm run scene:watch` in another terminal.
 4. Edit and **save** the Blender file. The watcher starts background Blender, exports the scene, and Vite reloads the browser. Reloading restarts the exploration.
 
-For a single export, use:
+For a single export, run `npm run scene:export`. This reads the saved `.blend` and does not overwrite it, so save Blender changes first. Exporting evaluates mesh modifiers, bakes world transforms, and batches objects by material in temporary meshes. It writes:
 
-```sh
-npm run scene:export
-```
-
-This reads the saved `.blend`; it does not overwrite it. Save unsaved Blender changes first. The source scene retains its editable modular objects. Exporting evaluates mesh modifiers, bakes world transforms, and batches objects by material in temporary meshes. It writes:
-
-- `fortress.glb`: visible meshes, currently 11 material batches.
+- `fortress.glb`: visible meshes, currently 14 material batches.
 - `collision.glb`: simple solid geometry used by the capsule controller.
-- `level.json`: spawn, gate target, and torch positions converted to three.js axes.
+- `level.json`: spawn, gate target and torch positions in three.js axes.
 
-Files are replaced atomically, so the browser does not read half-written GLBs. The exporter supports mesh geometry; lights, cameras, and animations are deliberately excluded. Lighting and sky are controlled in `src/main.ts`.
+Files are replaced atomically, so the browser never reads half-written GLBs. Lights, cameras and animations are deliberately not exported. Lighting, sky and effects live in `src/main.ts` and `src/atmosphere.ts`.
 
 ### Rebuild from the procedural source
 
@@ -59,25 +124,34 @@ npm run scene:generate
 
 **This replaces `scenes/dark-fortress.blend`, including manual edits.** Use `scene:export` when preserving work in Blender. The procedural source uses a fixed random seed and lives in `scripts/blender/generate_scene.py`.
 
-On macOS the script detects `/Applications/Blender.app/Contents/MacOS/Blender`. Elsewhere it uses `blender` from PATH. Override either with `BLENDER_BIN`:
-
-```sh
-BLENDER_BIN=/path/to/blender npm run scene:export
-```
+On macOS the script detects `/Applications/Blender.app/Contents/MacOS/Blender`. Elsewhere it uses `blender` from PATH. Override either with `BLENDER_BIN=/path/to/blender`.
 
 ### Scene contract
 
 | Collection / marker | Purpose |
 | --- | --- |
 | `Visuals` | Visible mesh hierarchy: Passage, Bridge, Fortress, Terrain, Details |
-| `Collision` | Simple closed collision meshes; separate from the detailed art |
+| `Collision` | Simple closed collision meshes, separate from the detailed art |
 | `PlayerSpawn` | Empty at the player's starting floor position |
 | `GateSeal` | Empty at the interaction target inside the main door |
-| `Torch_*` | Empties that position runtime firelight and flame accents |
+| `Torch_*` | Empties that position runtime fire, light and torch sound |
 
-Use meters in Blender. The export converts Blender Z-up to three.js Y-up. The playable floor currently sits at Blender Z = 0. When changing walkable structures, update their **Collision proxies as well as their visible geometry**. Visual meshes do not automatically become collidable. Marker names and the `Visuals` / `Collision` collection names are part of the export contract.
+Material names are part of the contract too. `src/surfaces.ts` picks textures by name:
 
-## Verify and build
+| Material name | Surface |
+| --- | --- |
+| `Stone_*` | Walls (top faces become paving) |
+| `Pale worn edges` | Trim |
+| `Spire slate` | Roof |
+| `Iron*` | Iron |
+| `Gate oak` | Oak |
+| `Basalt` | Cliffs |
+| `Distant candlelight` | Windows |
+| `Rose glass` | Rose window |
+
+Use meters in Blender. The export converts Blender Z-up to three.js Y-up, and the playable floor sits at Blender Z = 0. When changing walkable structures, update their **collision proxies as well as their visible geometry**; visual meshes do not become collidable on their own.
+
+## Verify, build and deploy
 
 ```sh
 npm test
@@ -85,22 +159,16 @@ npm run build
 npm run preview
 ```
 
-Tests load the actual exported GLBs and run the actual player controller against their geometry. They check scene completeness, grounded spawn, the full path to the gate, parapet collision, jump and landing, diagonal speed, and restart behavior. They run without a browser or GPU. Browser checks are still needed for rendering, pointer capture, audio playback, and presentation.
+Tests load the real exported GLBs and run the real player controller against them. They check:
 
-`dist/` contains the production site after building.
+- scene completeness
+- grounded spawn
+- the full path to the gate
+- parapet collision
+- jump and landing
+- diagonal speed
+- restart behaviour
 
-## Deployment
+They run without a browser or GPU. Rendering, pointer capture and audio still need a browser check.
 
-Every push to `main` runs `.github/workflows/deploy.yml`: it installs, runs the tests, builds, and publishes `dist/` to GitHub Pages at http://www.jankoprester.com/nether-fortress/ (your custom Pages domain). A failing test stops the deploy. Run it manually from the Actions tab with *Run workflow*.
-
-## Look and atmosphere
-
-- **Architecture** (`scripts/blender/generate_scene.py`): gothic helpers such as `gothic_tower`, `needle`, `pinnacle`, `prism` (gables/roofs), `strut` (flying buttresses), `lancets` and `battlements` build the black cathedral-fortress. Window boxes must face +Z to receive the candlelit atlas.
-- **Stone textures** (`public/textures/gothic-*`): generated locally with `img --tile`, normals by `texmaps`, roughness derived from height (low spots on the paving stay wet and glossy). Tints and reflectivity live in `GOTHIC` in `src/surfaces.ts`. `gothic-oak*` covers the gate leaves. `rose-window.jpg` is a generated stained-glass window mapped onto the keep's rose disc, which flickers gently. Older unused textures were moved to `archive/` (gitignored).
-- **Atmosphere** (`src/atmosphere.ts`): alien storm sky (domain-warped clouds spiralling into a vortex above the keep, a veiled crescent world, low scud, lightning that also flashes the scene lights) with a moon, sky-based reflections, layered abyss mist, instanced billboard fire, rising embers, and bloom with a violet/warm split-tone grade. Low quality disables bloom and shadows.
-- **Performance:** rendering is capped at 60 FPS (30 FPS on the title and pause screens), the shadow map is drawn once, a pool of 10 point lights follows the torches ahead of the camera, and the sky is drawn after the scenery so hidden sky pixels are skipped. In dev, `__bench(120)` in the console times GPU frames (ms each).
-- **Dev framing:** `?cam=x,y,z,tx,ty,tz&shot` positions the title camera and hides the UI (dev server only); `&nobloom` disables bloom.
-
-## Next art pass
-
-Evaluate the reveal and scale in motion first. Then detail one bridge segment and the main portal, introduce a small shared stone material set, and refine the fortress silhouette. Keep distant structures and mountains cheap. Measure with Stats before adding more shadow-casting lights or effects.
+Every push to `main` runs `.github/workflows/deploy.yml`, which installs, tests, builds and publishes `dist/` to GitHub Pages at https://www.jankoprester.com/nether-fortress/ (the account's custom Pages domain). A failing test stops the deploy. You can also run it manually from the Actions tab.

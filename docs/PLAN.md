@@ -1,0 +1,107 @@
+# Nether Fortress — Project Plan
+
+*Last updated: 26 November 2026*
+
+## Vision
+
+A first-person **psychological horror** game in the spirit of Amnesia, set in dark gothic castles and Lovecraftian realms.
+
+You play an **apprentice wizard** who comes to a forbidden realm seeking knowledge, or a powerful artifact, and finds far more than they bargained for. You cannot fight what lives here. Magic exists, but only to **hide, escape and delay** the horrors, and every use of it has a cost.
+
+### Pillars
+
+1. **Leave it to the imagination.** What is unseen is scarier than any model. Use sound, light, silhouettes and suggestion before showing anything. (Settled decision: visible monsters were tried and removed.)
+2. **Fragile, not powerful.** The player survives through stealth, light management and escape, never through combat.
+3. **Magic is a bargain.** Every spell buys safety now and costs something later, such as sanity, attention or corruption.
+4. **The place is the main character.** Black gothic architecture, an alien storm sky and a sense of a faraway, wrong world.
+5. **Atmosphere first, then systems.** Each new feature must keep the current mood intact and the frame rate high.
+
+### Early mechanic ideas (to be designed)
+
+- **Sanity:** drained by darkness, by looking at wrong things, and by using magic. Low sanity distorts the world: the sky shifts, whispers grow, and torches gutter.
+- **Defensive spells:**
+  - Light that holds things back but draws attention.
+  - A ward that seals a door for a while.
+  - Veil-walking to hide briefly.
+- **The artifact as antagonist:** the deeper you go, the more it helps you, and the more you become its instrument.
+
+## Current state: Prototype 01, "The Approach"
+
+Live at https://www.jankoprester.com/nether-fortress/. It is a short walk from the passage, across the bridge, to the sealed gate.
+
+**Done**
+
+- [x] Gothic cathedral-fortress generated in Blender:
+  - square towers with buttresses, pinnacles and needle spires
+  - flying buttresses and a rose window
+  - a lantern tower with a sky-bridge
+  - foundations into the cliffs
+- [x] Generated texture set (black stone, wet paving, trim, slate, oak) and a stained-glass rose window.
+- [x] Alien storm sky:
+  - vortex clouds, moon and a crescent world
+  - lightning that lights the scene
+  - layered abyss mist
+- [x] Fire (instanced billboards), rising embers, bloom, colour grade, wet-stone reflections.
+- [x] Oak gate with iron strapwork; every torch has a visible support.
+- [x] Generated soundscape:
+  - wind, spatial torches, footsteps
+  - moans and thunder
+  - dark-ambient music
+  - on by default
+- [x] Settings menu: volumes, sensitivity, invert look, field of view, quality preset; saved per browser.
+- [x] Performance pass: 60/30 FPS cap, static shadows, light pool, sky drawn last.
+- [x] Tests for the controller and route; GitHub Pages deploy on push to `main`.
+
+## Roadmap
+
+### Next up
+
+1. **Write a one-page game design** for the horror direction: core loop, sanity rules, first three spells, the artifact's role, and what the first 10 minutes feel like. Agree on it before building systems.
+2. **Movement feel for horror:**
+   - slower walk, subtle head bob, breathing
+   - a lean or peek
+   - quieter footsteps on different surfaces
+   - a crouch that is quieter and slower
+3. **Open the sealed gate.** The seal responds, the doors grind open, and the player steps into the first interior: a dark cathedral nave lit by the rose window from inside, with candles and deep shadows. Reuse the gothic generator, textures, lighting and audio buses.
+4. **An intro moment.** A short arrival sequence: a slow camera drift over the abyss to the passage, the music swelling, a line of narration or a journal entry setting up the apprentice's purpose.
+
+### Later
+
+- **Sanity system v1:** a meter (diegetic if possible), visual and audio distortion, recovery in light.
+- **First spell:** a light spell with a trade-off.
+- **First presence:** something heard and glimpsed, never fully seen, that reacts to light and noise. It only needs to hunt, lose the player and give up.
+- **Journals and lore pickups** that tell the apprentice's story and the realm's.
+- **Hiding places:** closets, alcoves, shadows.
+- **Save and checkpoint system.**
+- **Polish:**
+  - an HTTPS redirect for the site
+  - a loading screen for slower connections
+  - action versions bumped off Node 20 (harmless CI warning today)
+
+### Ideas parked (not now)
+
+- Quake-style combat and weapons: replaced by the horror direction.
+- Visible monsters and creatures: removed; see pillar 1.
+- Weather variants (rain, blood moon), a descent into catacombs, secret areas under the bridge.
+
+## Open questions
+
+- What is the artifact, and what does the apprentice want from it?
+- Is sanity a visible meter or only expressed through the world?
+- How long is the first chapter, and where does it end?
+- Will the game stay in the browser, or move to a desktop build later?
+
+## Known issues
+
+- Mist layers show hard lines where they cut through cliffs. A soft-particle fade would need a depth texture.
+- `http://` is not redirected to `https://` on the custom domain. Fix it with *Enforce HTTPS* in the `jprester.github.io` repo's Pages settings.
+- Touch and mobile are not supported.
+- `npm run scene:generate` overwrites manual edits in `scenes/dark-fortress.blend` by design.
+
+## Asset generation notes
+
+- **Images and textures:** `img "<material>" --tile -s <seed>`, then `texmaps <file>.png` for normal and height maps; roughness derived from height. Look at the 2×2 preview before using a texture.
+- **Audio:** `sa3 "<prompt>" <seconds> sm-sfx|medium --seed N --out <absolute path>`. Always pass an absolute `--out` path; relative paths land in the model's own folder.
+  - Loops get an equal-power crossfade and are normalized before MP3 encoding.
+  - Footsteps were sliced from a generated walk by onset detection.
+- **Screenshots for review:** the dev server, `?cam=…&shot`, and a headless Chrome (Playwright) script.

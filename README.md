@@ -91,7 +91,7 @@ Tests load the actual exported GLBs and run the actual player controller against
 
 ## Deployment
 
-Every push to `main` runs `.github/workflows/deploy.yml`: it installs, runs the tests, builds, and publishes `dist/` to GitHub Pages at https://jprester.github.io/nether-fortress/. A failing test stops the deploy. Run it manually from the Actions tab with *Run workflow*.
+Every push to `main` runs `.github/workflows/deploy.yml`: it installs, runs the tests, builds, and publishes `dist/` to GitHub Pages at http://www.jankoprester.com/nether-fortress/ (your custom Pages domain). A failing test stops the deploy. Run it manually from the Actions tab with *Run workflow*.
 
 ## Look and atmosphere
 

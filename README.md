@@ -24,7 +24,7 @@ Open the Local URL printed by Vite. Click **Enter the fortress**.
 | R | Restart from the passage |
 | Escape | Pause / release mouse |
 
-Sound is on by default and starts with your first click or key press (browsers block audio before that); the Sound button mutes it. It is a generated soundscape (`public/audio/`, made locally with Stable Audio 3): wind that grows stronger on the open bridge, spatialized torch fire, footsteps on wet stone, distant moans from the abyss, thunder after lightning, and a very quiet dark-ambient bed. Headphones recommended. Quality toggles shadows and rendering resolution; Stats displays FPS, draw calls, triangles, and position. Desktop keyboard and mouse are required; touch controls are not implemented.
+Sound is on by default and starts with your first click or key press (browsers block audio before that); the Sound button mutes it. It is a generated soundscape (`public/audio/`, made locally with Stable Audio 3): wind that grows stronger on the open bridge, spatialized torch fire, footsteps on wet stone, distant moans from the abyss, thunder after lightning, and a very quiet dark-ambient bed. Headphones recommended. Settings (footer) has volume sliders for master, music, ambience and footsteps, mouse sensitivity, invert look, field of view, and a quality preset (high, medium, low); choices are saved in the browser. Stats displays FPS, draw calls, triangles, and position. Desktop keyboard and mouse are required; touch controls are not implemented.
 
 ## Automated Blender → three.js workflow
 
@@ -87,7 +87,11 @@ npm run preview
 
 Tests load the actual exported GLBs and run the actual player controller against their geometry. They check scene completeness, grounded spawn, the full path to the gate, parapet collision, jump and landing, diagonal speed, and restart behavior. They run without a browser or GPU. Browser checks are still needed for rendering, pointer capture, audio playback, and presentation.
 
-`dist/` contains the production site after building. No hosting or public deployment is configured.
+`dist/` contains the production site after building.
+
+## Deployment
+
+Every push to `main` runs `.github/workflows/deploy.yml`: it installs, runs the tests, builds, and publishes `dist/` to GitHub Pages at https://jprester.github.io/nether-fortress/. A failing test stops the deploy. Run it manually from the Actions tab with *Run workflow*.
 
 ## Look and atmosphere
 

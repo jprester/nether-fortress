@@ -32,7 +32,30 @@
       <div id="prompt" role="status" hidden><kbd>E</kbd> Touch the seal</div>
       <div class="play-controls"><kbd>SHIFT</kbd> run <span>·</span> <kbd>R</kbd> restart <span>·</span> <kbd>ESC</kbd> pause</div>
     </div>
-    <footer><span id="footer-note">AN ATMOSPHERIC EXPLORATION</span><div class="footer-actions"><button id="sound" aria-pressed="true">SOUND ON</button><button id="quality">QUALITY HIGH</button><button id="stats-toggle" aria-pressed="false">STATS</button></div></footer>
+    <footer><span id="footer-note">AN ATMOSPHERIC EXPLORATION</span><div class="footer-actions"><button id="sound" aria-pressed="true">SOUND ON</button><button id="settings-toggle" aria-expanded="false" aria-controls="settings">SETTINGS</button><button id="stats-toggle" aria-pressed="false">STATS</button></div></footer>
+    <aside id="settings" hidden aria-labelledby="settings-title">
+      <header><h2 id="settings-title">Settings</h2><button id="settings-close" aria-label="Close settings">✕</button></header>
+      <section><p class="eyebrow">SOUND</p>
+        <label for="s-master">Master<output for="s-master"></output></label><input id="s-master" type="range" min="0" max="100" data-setting="master" />
+        <label for="s-music">Music<output for="s-music"></output></label><input id="s-music" type="range" min="0" max="100" data-setting="music" />
+        <label for="s-ambience">Ambience &amp; effects<output for="s-ambience"></output></label><input id="s-ambience" type="range" min="0" max="100" data-setting="ambience" />
+        <label for="s-footsteps">Footsteps<output for="s-footsteps"></output></label><input id="s-footsteps" type="range" min="0" max="100" data-setting="footsteps" />
+      </section>
+      <section><p class="eyebrow">CONTROLS</p>
+        <label for="s-sensitivity">Mouse sensitivity<output for="s-sensitivity"></output></label><input id="s-sensitivity" type="range" min="25" max="300" step="5" data-setting="sensitivity" />
+        <label class="check" for="s-invert"><input id="s-invert" type="checkbox" data-setting="invertY" /> Invert vertical look</label>
+      </section>
+      <section><p class="eyebrow">DISPLAY</p>
+        <label for="s-fov">Field of view<output for="s-fov"></output></label><input id="s-fov" type="range" min="55" max="100" data-setting="fov" />
+        <label for="s-quality">Quality</label>
+        <select id="s-quality" data-setting="quality">
+          <option value="high">High: full resolution, bloom, shadows</option>
+          <option value="medium">Medium: lower resolution, bloom, shadows</option>
+          <option value="low">Low: lowest resolution, no bloom or shadows</option>
+        </select>
+      </section>
+      <footer><button data-reset>Reset to defaults</button><span>Saved in this browser</span></footer>
+    </aside>
     <output id="stats" hidden></output>
     <div id="notice" role="status" hidden></div>
     <script type="module" src="/src/main.ts"></script>

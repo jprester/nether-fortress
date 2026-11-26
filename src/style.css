@@ -8,3 +8,18 @@ footer{position:fixed;bottom:0;left:0;right:0;padding:25px 48px;display:flex;jus
 
 /* Dev screenshots (?shot): show only the rendered world. */
 body.shot #overlay, body.shot .masthead, body.shot footer { display: none !important; }
+
+/* Settings drawer */
+#settings{position:fixed;top:0;right:0;bottom:0;width:min(380px,100vw);z-index:12;background:#070d14f2;border-left:1px solid #bca37533;padding:30px 34px;overflow-y:auto;box-shadow:-30px 0 80px #000a;backdrop-filter:blur(6px)}
+#settings>header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+#settings h2{font-family:'Cormorant Garamond',Georgia,serif;font-weight:400;font-size:38px;margin:0;letter-spacing:-.01em}
+#settings-close{border:0;background:none;color:#aeb8b6;font-size:18px;padding:6px}#settings-close:hover{color:#ebce9f}
+#settings section{padding:18px 0;border-bottom:1px solid #bac5bc15}#settings section .eyebrow{margin:0 0 6px}
+#settings label{display:flex;justify-content:space-between;font-size:12px;color:#c3cbca;margin:14px 0 8px;letter-spacing:.03em}
+#settings output{color:var(--gold);font-variant-numeric:tabular-nums}
+#settings input[type=range]{width:100%;accent-color:#c4a16f;margin:0}
+#settings label.check{justify-content:flex-start;gap:10px;align-items:center;cursor:pointer}#settings input[type=checkbox]{accent-color:#c4a16f;width:15px;height:15px;margin:0}
+#settings select{width:100%;background:#0d1620;color:#e1e2da;border:1px solid #bca37555;padding:10px;font:inherit;font-size:12px}
+#settings>footer{position:static;padding:22px 0 0;border:0;display:flex;justify-content:space-between;align-items:center}
+#settings>footer button{border:1px solid #b59a7066;background:#bba07513;color:#ece3d1;padding:10px 14px;font-size:11px;letter-spacing:.06em}#settings>footer button:hover{background:#bba07530}
+#settings>footer span{font-size:10px;color:#7e8b8e;letter-spacing:.1em}

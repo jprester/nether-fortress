@@ -8,6 +8,8 @@ export class Player {
   readonly keys = new Set<string>();
   grounded = false;
   yaw = 0;
+  sensitivity = 1;
+  invertY = false;
   pitch = 0;
   private jumpQueued = false;
   private readonly forward = new Vector3();
@@ -29,8 +31,9 @@ export class Player {
   clearInput() { this.keys.clear(); this.jumpQueued = false; }
   jump() { this.jumpQueued = true; }
   look(dx: number, dy: number) {
-    this.yaw -= dx * .0019;
-    this.pitch = MathUtils.clamp(this.pitch - dy * .0019, -1.48, 1.48);
+    const speed = .0019 * this.sensitivity;
+    this.yaw -= dx * speed;
+    this.pitch = MathUtils.clamp(this.pitch - dy * speed * (this.invertY ? -1 : 1), -1.48, 1.48);
   }
   update(dt: number) {
     this.forward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));

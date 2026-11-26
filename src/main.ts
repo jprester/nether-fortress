@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Octree } from 'three/addons/math/Octree.js';
 import { Player } from './player';
 import { AtmosphereAudio } from './audio';
+import { bindSettingsPanel, loadSettings, type Quality } from './settings';
 import { MOON_DIRECTION, createEmbers, createEnvironment, createFires, createMist, createPost, createSky } from './atmosphere';
 
 type Level = { spawn: number[]; end: number[]; torches: number[][]; units: string };
@@ -167,6 +168,7 @@ function finish() {
 }
 enter.addEventListener('click', () => {
   if (!ready) return;
+  settingsPanel.hidden = true; settingsToggle.setAttribute('aria-expanded', 'false');
   if (!started || completed) reset();
   // Pointer lock must be requested directly from the user's click gesture.
   if (!canvas.requestPointerLock) { begin(true); return; }
@@ -207,22 +209,49 @@ $('#sound').addEventListener('click', async () => {
     $('#sound').setAttribute('aria-pressed', String(on));
   } catch { notify('Audio could not start in this browser.'); }
 });
-$('#quality').addEventListener('click', () => {
-  highQuality = !highQuality;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, highQuality ? 1.5 : 1));
+// --- Settings ---------------------------------------------------------------
+const settingsPanel = $('#settings');
+const settingsToggle = $('#settings-toggle');
+let appliedQuality: Quality | undefined;
+function applyQuality(quality: Quality) {
+  if (quality === appliedQuality) return;
+  const first = appliedQuality === undefined;
+  appliedQuality = quality;
+  highQuality = quality !== 'low';
+  renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'high' ? 1.5 : quality === 'medium' ? 1 : .75));
   post.setPixelRatio(renderer.getPixelRatio());
   post.bloom.enabled = highQuality;
+  const shadowsChanged = renderer.shadowMap.enabled !== highQuality;
   renderer.shadowMap.enabled = highQuality;
   moonlight.castShadow = highQuality;
   renderer.shadowMap.needsUpdate = true;
-  $('#quality').textContent = highQuality ? 'QUALITY HIGH' : 'QUALITY LOW';
-  scene.traverse((object) => {
+  // Toggling shadows changes shader code, so materials must recompile.
+  if (!first && shadowsChanged) scene.traverse((object) => {
     if (object instanceof THREE.Mesh) {
       const materials = Array.isArray(object.material) ? object.material : [object.material];
       materials.forEach((material) => { material.needsUpdate = true; });
     }
   });
+}
+const settings = loadSettings();
+bindSettingsPanel(settingsPanel, settings, (s) => {
+  audio.setVolumes(s);
+  player.sensitivity = s.sensitivity;
+  player.invertY = s.invertY;
+  camera.fov = s.fov; camera.updateProjectionMatrix();
+  applyQuality(s.quality);
 });
+function setSettingsOpen(open: boolean) {
+  settingsPanel.hidden = !open;
+  settingsToggle.setAttribute('aria-expanded', String(open));
+  if (open) {
+    if (active) { document.exitPointerLock(); pause(); }
+    settingsPanel.querySelector<HTMLElement>('input, select, button')?.focus();
+  } else settingsToggle.focus();
+}
+settingsToggle.addEventListener('click', () => setSettingsOpen(settingsPanel.hidden));
+$('#settings-close').addEventListener('click', () => setSettingsOpen(false));
+document.addEventListener('keydown', (event) => { if (event.code === 'Escape' && !settingsPanel.hidden) setSettingsOpen(false); });
 $('#stats-toggle').addEventListener('click', () => {
   showStats = !showStats; stats.hidden = !showStats;
   $('#stats-toggle').setAttribute('aria-pressed', String(showStats));
@@ -354,7 +383,7 @@ function animate(now: number) {
   frames++; frameElapsed += dt;
   if (frameElapsed > .6) {
     fps = Math.round(frames / frameElapsed); frames = 0; frameElapsed = 0;
-    if (showStats) stats.textContent = `${fps} FPS\n${renderer.info.render.calls} draw calls\n${renderer.info.render.triangles.toLocaleString()} triangles\n${highQuality ? 'High' : 'Low'} quality\n${camera.position.toArray().map(n => n.toFixed(1)).join(' / ')}`;
+    if (showStats) stats.textContent = `${fps} FPS\n${renderer.info.render.calls} draw calls\n${renderer.info.render.triangles.toLocaleString()} triangles\n${appliedQuality} quality\n${camera.position.toArray().map(n => n.toFixed(1)).join(' / ')}`;
   }
 }
 void load();

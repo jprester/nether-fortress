@@ -14,6 +14,11 @@ export class AtmosphereAudio {
   private master?: GainNode;
   private reverb?: ConvolverNode;
   private windGain?: GainNode;
+  // Mix buses: music, ambience (wind, fire, thunder, moans, seal) and footsteps.
+  private musicBus?: GainNode;
+  private ambienceBus?: GainNode;
+  private stepsBus?: GainNode;
+  private volumes = { master: .9, music: .6, ambience: .8, footsteps: .5 };
   private buffers = new Map<Sound, AudioBuffer>();
   private loading?: Promise<void>;
   private torches: Vector3[] = [];
@@ -30,7 +35,19 @@ export class AtmosphereAudio {
   async unlock() {
     if (!this.context) this.init();
     await this.context!.resume();
-    this.master!.gain.setTargetAtTime(this.enabled ? .9 : 0, this.context!.currentTime, .6);
+    this.master!.gain.setTargetAtTime(this.enabled ? this.volumes.master : 0, this.context!.currentTime, .6);
+  }
+
+  /** Settings volumes, 0..1. The defaults reproduce the original mix. */
+  setVolumes(volumes: { master: number; music: number; ambience: number; footsteps: number }) {
+    this.volumes = { ...volumes };
+    const ctx = this.context;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    this.master!.gain.setTargetAtTime(this.enabled ? volumes.master : 0, t, .1);
+    this.musicBus!.gain.setTargetAtTime(volumes.music / .6, t, .1);
+    this.ambienceBus!.gain.setTargetAtTime(volumes.ambience / .8, t, .1);
+    this.stepsBus!.gain.setTargetAtTime(volumes.footsteps / .5, t, .1);
   }
 
   async toggle() {
@@ -45,6 +62,9 @@ export class AtmosphereAudio {
     this.master = ctx.createGain();
     this.master.gain.value = 0;
     this.master.connect(ctx.destination);
+    this.musicBus = ctx.createGain(); this.ambienceBus = ctx.createGain(); this.stepsBus = ctx.createGain();
+    for (const bus of [this.musicBus, this.ambienceBus, this.stepsBus]) bus.connect(this.master);
+    this.setVolumes(this.volumes);
     // A long dark hall impulse for moans and thunder echoing around the chasm.
     this.reverb = ctx.createConvolver();
     const length = ctx.sampleRate * 4.5;
@@ -55,7 +75,7 @@ export class AtmosphereAudio {
     }
     this.reverb.buffer = impulse;
     const wet = ctx.createGain(); wet.gain.value = .45;
-    this.reverb.connect(wet).connect(this.master);
+    this.reverb.connect(wet).connect(this.ambienceBus);
     this.loading = Promise.all(FILES.map(async (name) => {
       try {
         const response = await fetch(`${import.meta.env.BASE_URL}audio/${name}.mp3`);
@@ -79,8 +99,8 @@ export class AtmosphereAudio {
 
   private startBeds() {
     const ctx = this.context!;
-    this.windGain = this.loopSource('wind', .55, this.master!);
-    const music = this.loopSource('music', 0, this.master!);
+    this.windGain = this.loopSource('wind', .55, this.ambienceBus!);
+    const music = this.loopSource('music', 0, this.musicBus!);
     // The music arrives slowly and stays far beneath the wind.
     music?.gain.setTargetAtTime(.22, ctx.currentTime + 2, 8);
     this.nextMoan = ctx.currentTime + 12 + Math.random() * 15;
@@ -97,7 +117,7 @@ export class AtmosphereAudio {
         panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 1.6, rolloffFactor: 1.6, maxDistance: 60,
         positionX: p.x, positionY: p.y, positionZ: p.z,
       });
-      panner.connect(this.master!);
+      panner.connect(this.ambienceBus!);
       this.loopSource('torch', .8, panner, Math.random() * duration);
     });
   }
@@ -137,8 +157,8 @@ export class AtmosphereAudio {
     this.lastStep = index;
     const source = ctx.createBufferSource(); source.buffer = buffer;
     source.playbackRate.value = .92 + Math.random() * .16;
-    const gain = ctx.createGain(); gain.gain.value = .33 + Math.random() * .09;
-    source.connect(gain).connect(this.master!);
+    const gain = ctx.createGain(); gain.gain.value = .165 + Math.random() * .045;
+    source.connect(gain).connect(this.stepsBus!);
     source.start(0, index * STEP_SLOT, STEP_SLOT - .05);
   }
 
@@ -153,7 +173,7 @@ export class AtmosphereAudio {
 
   private oneShot(name: Sound, level: number, rate: number, position?: Vector3, delay = 0) {
     const ctx = this.context, buffer = this.buffers.get(name);
-    if (!ctx || !buffer || !this.master) return;
+    if (!ctx || !buffer || !this.ambienceBus) return;
     const source = ctx.createBufferSource(); source.buffer = buffer; source.playbackRate.value = rate;
     const gain = ctx.createGain(); gain.gain.value = level;
     let out: AudioNode = gain;
@@ -163,7 +183,7 @@ export class AtmosphereAudio {
       gain.connect(panner); out = panner;
     }
     source.connect(gain);
-    out.connect(this.master); out.connect(this.reverb!);
+    out.connect(this.ambienceBus!); out.connect(this.reverb!);
     source.start(ctx.currentTime + delay + .01, .05);
   }
 }

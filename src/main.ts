@@ -6,10 +6,14 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { Octree } from 'three/addons/math/Octree.js';
 import { Player } from './player';
 import { AtmosphereAudio } from './audio';
+import { clusterCandles, createGate, createShafts, interiorAmount } from './hall';
 import { bindSettingsPanel, loadSettings, type Quality } from './settings';
 import { MOON_DIRECTION, createEmbers, createEnvironment, createFires, createMist, createPost, createSky } from './atmosphere';
 
-type Level = { spawn: number[]; end: number[]; torches: number[][]; units: string };
+type Level = {
+  spawn: number[]; end: number[]; torches: number[][]; units: string;
+  candles?: number[][]; shafts?: number[][]; lectern?: number[]; interior?: number[];
+};
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const canvas = $<HTMLCanvasElement>('#world');
 const overlay = $('#overlay');
@@ -72,6 +76,10 @@ Object.assign(moonlight.shadow.camera, { left: -90, right: 90, top: 110, bottom:
 moonlight.shadow.bias = -.0005;
 moonlight.shadow.normalBias = .08;
 scene.add(moonlight, moonlight.target);
+// Moonlight scattering off the hall's walls, felt only once the player is inside.
+const hallBounce = new THREE.PointLight('#7a68d4', 0, 26, 1.2);
+hallBounce.position.set(-4, 12, -38);
+scene.add(hallBounce);
 const frontFill = new THREE.DirectionalLight('#7b6cb4', .95);
 frontFill.position.set(30, 55, 90);
 scene.add(frontFill);
@@ -89,6 +97,7 @@ let fires: ReturnType<typeof createFires> | undefined;
 let lastLightning = 0;
 const LIGHT_POOL = 10;
 let torchPositions: THREE.Vector3[] = [];
+let torchStrength: number[] = [];
 const torchOrder: number[] = [];
 const torchDistance: number[] = [];
 const lightFocus = new THREE.Vector3();
@@ -108,6 +117,14 @@ let dragging = false;
 let highQuality = true;
 let showStats = false;
 let nearGate = false;
+let nearLectern = false;
+let gate: ReturnType<typeof createGate> | undefined;
+let shafts: ReturnType<typeof createShafts> | undefined;
+let colliderRoot: THREE.Object3D | undefined;
+let gateCollider: THREE.Object3D | undefined;
+let gateBlocking = true;
+let indoors = 0;
+const lecternPosition = new THREE.Vector3();
 let noticeTimeout: ReturnType<typeof setTimeout>;
 let stepDistance = 0;
 let frames = 0;
@@ -148,8 +165,26 @@ function begin(drag = false) {
   $('#footer-note').textContent = 'REACH THE SEALED GATE';
   if (drag) notify('Click and drag to look around. WASD to move. Escape to pause.');
 }
+/** Rebuild collision; once the gate opens its proxy is left out so the player can walk through. */
+function rebuildWorld(blocking: boolean) {
+  if (!colliderRoot) return;
+  gateBlocking = blocking;
+  if (!blocking) gateCollider?.removeFromParent();
+  world.clear();
+  world.fromGraphNode(colliderRoot);
+  if (!blocking && gateCollider) colliderRoot.add(gateCollider);
+}
+function openGate() {
+  if (!gate?.sealed) return;
+  gate.open();
+  audio.openGate(gatePosition);
+  $('#footer-note').textContent = 'SEE WHAT WAITS WITHIN';
+  notify('The seal breaks. Something on the other side has been waiting.');
+}
 function reset() {
   player.reset(level.spawn);
+  gate?.close();
+  if (!gateBlocking) rebuildWorld(true);
   completed = false;
   document.body.classList.remove('complete');
   stepDistance = 0;
@@ -159,8 +194,8 @@ function finish() {
   completed = true;
   active = false;
   audio.seal();
-  title.innerHTML = 'Some doors<br /><em>remain closed.</em>';
-  description.innerHTML = 'You have reached the fortress.<br />The journey ends here. For now.';
+  title.innerHTML = 'Some knowledge<br /><em>reads you back.</em>';
+  description.innerHTML = 'The tome is warm beneath your hand.<br />The journey ends here. For now.';
   $('#enter-label').textContent = 'Walk the path again';
   status.textContent = 'The approach · Exploration complete';
   document.body.classList.add('complete');
@@ -194,7 +229,8 @@ document.addEventListener('keydown', (event) => {
   player.keys.add(event.code);
   if (event.code === 'Space' && !event.repeat) player.jump();
   if (event.code === 'KeyR') { reset(); notify('Returned to the passage.'); }
-  if (event.code === 'KeyE' && nearGate) finish();
+  if (event.code === 'KeyE' && nearGate) openGate();
+  else if (event.code === 'KeyE' && nearLectern) finish();
 });
 document.addEventListener('keyup', (event) => player.keys.delete(event.code));
 window.addEventListener('blur', () => { player.clearInput(); if (active) { document.exitPointerLock(); pause(); } });
@@ -270,9 +306,10 @@ async function load() {
   const draco = new DRACOLoader().setDecoderPath(`${import.meta.env.BASE_URL}draco/`);
   loader.setDRACOLoader(draco);
   try {
-    const [visual, terrain, colliders, response] = await Promise.all([
+    const [visual, terrain, doors, colliders, response] = await Promise.all([
       loader.loadAsync(`${import.meta.env.BASE_URL}models/fortress.glb`),
       loader.loadAsync(`${import.meta.env.BASE_URL}models/terrain.glb`),
+      loader.loadAsync(`${import.meta.env.BASE_URL}models/doors.glb`),
       loader.loadAsync(`${import.meta.env.BASE_URL}models/collision.glb`),
       fetch(`${import.meta.env.BASE_URL}models/level.json`),
     ]);
@@ -288,15 +325,24 @@ async function load() {
       if (object instanceof THREE.Mesh) { object.castShadow = !object.userData.noShadow; object.receiveShadow = true; }
     });
     scene.add(visual.scene);
+    gate = createGate(doors.scene, surface);
+    scene.add(gate.group);
     colliders.scene.updateMatrixWorld(true);
-    world.fromGraphNode(colliders.scene);
-    colliders.scene.traverse((object) => {
-      if (object instanceof THREE.Mesh) { object.geometry.dispose(); }
-    });
+    colliderRoot = colliders.scene;
+    colliderRoot.traverse((object) => { if (object.name.includes('Sealed')) gateCollider = object; });
+    rebuildWorld(true);
     gatePosition.fromArray(level.end);
+    if (level.lectern) lecternPosition.fromArray(level.lectern);
+    if (import.meta.env.DEV && params.has('open')) { gate.open(true); gate.update(0); rebuildWorld(false); }
     player.reset(level.spawn);
     const firePositions = level.torches.map((p) => new THREE.Vector3().fromArray(p));
-    torchPositions = firePositions;
+    const candlePositions = (level.candles ?? []).map((p) => new THREE.Vector3().fromArray(p));
+    // Torches are full-strength light sources; candle clusters are dimmer, shorter-range ones.
+    const candleClusters = clusterCandles(candlePositions);
+    torchPositions = [...firePositions, ...candleClusters.map((c) => c.center)];
+    torchStrength = [...firePositions.map(() => 1), ...candleClusters.map((c) => Math.min(.25 + c.count * .08, .7))];
+    shafts = createShafts((level.shafts ?? []).map((p) => new THREE.Vector3().fromArray(p)));
+    scene.add(shafts.group);
     // A small pool of real lights follows the torches nearest the camera; every flame still glows.
     // Each point light costs every lit pixel, so a fixed pool keeps the shaders cheap.
     for (let i = 0; i < LIGHT_POOL; i++) {
@@ -306,7 +352,7 @@ async function load() {
     // Nothing that casts shadows moves, so the shadow map is drawn once.
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
-    fires = createFires(firePositions);
+    fires = createFires([...firePositions, ...candlePositions], [...firePositions.map(() => 1), ...candlePositions.map(() => .2)]);
     audio.setTorches(firePositions);
     embers = createEmbers(firePositions);
     scene.add(fires.mesh, embers.points);
@@ -326,7 +372,8 @@ function assignTorchLights(view: THREE.Camera, time: number) {
   if (!torchPositions.length) return;
   // Rank by distance to a point ahead of the camera: torches in front are the ones whose
   // pools and wet-stone reflections are actually visible.
-  view.getWorldDirection(lightFocus).multiplyScalar(18).add(view.position);
+  // Indoors the focus moves close, so facing a wall never ranks lights behind it.
+  view.getWorldDirection(lightFocus).multiplyScalar(18 - indoors * 14).add(view.position);
   torchPositions.forEach((p, i) => { torchOrder[i] = i; torchDistance[i] = p.distanceToSquared(lightFocus); });
   torchOrder.length = torchPositions.length;
   torchOrder.sort((a, b) => torchDistance[a] - torchDistance[b]);
@@ -335,9 +382,14 @@ function assignTorchLights(view: THREE.Camera, time: number) {
   lights.forEach((light, slot) => {
     const index = torchOrder[slot];
     if (index === undefined) { light.intensity = 0; return; }
-    light.position.copy(torchPositions[index]).y += .5;
+    const strength = torchStrength[index] ?? 1;
+    // Candle clusters light from above their flames, so nothing right beside them gets a hot spot.
+    light.position.copy(torchPositions[index]).y += strength >= 1 ? .5 : 1.1;
+    light.distance = 13 * Math.sqrt(strength);
     const fade = THREE.MathUtils.clamp((edge - Math.sqrt(torchDistance[index])) / 5, 0, 1);
-    light.intensity = (30 + Math.sin(time * 5 + index * 7) * 4 + Math.sin(time * 13 + index) * 2) * fade;
+    // Braziers roar; candle clusters only waver, so nearby walls do not pulse.
+    const flicker = strength >= 1 ? Math.sin(time * 3.1 + index * 7) * 2.4 + Math.sin(time * 6.7 + index) * 1.1 + Math.sin(time * 1.3 + index * 2) * 1.2 : Math.sin(time * 2.1 + index * 3) * .9 + Math.sin(time * 4.7 + index) * .5;
+    light.intensity = (30 + flicker) * fade * strength;
   });
 }
 
@@ -352,11 +404,23 @@ function animate(now: number) {
   const dt = Math.min((now - last) / 1000, .1);
   last = now;
   const time = now / 1000;
-  const lightning = sky.update(time);
+  const skyFlash = sky.update(time);
+  // Dev-only ?calm turns lightning off, for steady measurements.
+  const lightning = import.meta.env.DEV && params.has('calm') ? 0 : skyFlash;
   if (lightning > 0 && lastLightning === 0) audio.thunder();
   lastLightning = lightning;
-  hemisphere.intensity = 1.15 + lightning * 1.6;
-  frontFill.intensity = .95 + lightning * 1.2;
+  // Indoors the sky light fades: the hall is lit by fire, candles and the moonlit windows.
+  const viewNow = started ? camera : preview;
+  indoors = THREE.MathUtils.lerp(indoors, interiorAmount(level?.interior, viewNow.position), Math.min(dt * 3, 1));
+  hemisphere.intensity = (1.15 + lightning * 1.6) * (1 - indoors * .55);
+  frontFill.intensity = (.95 + lightning * 1.2) * (1 - indoors * .75);
+  moonlight.intensity = 2.2 * (1 - indoors * .6);
+  scene.environmentIntensity = .45 * (1 - indoors * .7);
+  hallBounce.intensity = 55 * indoors * (1 + lightning * .8);
+  audio.setInterior(indoors);
+  gate?.update(dt);
+  if (gate && gateBlocking && gate.passable) rebuildWorld(false);
+  shafts?.update(time);
   updateMist(time);
   fires?.update(time);
   flickering.forEach((m) => { m.emissiveIntensity = m.userData.flicker * (.9 + .06 * Math.sin(time * 3.1) + .04 * Math.sin(time * 7.7)); });
@@ -374,15 +438,22 @@ function animate(now: number) {
     }
     camera.getWorldDirection(facing);
     toGate.copy(gatePosition).sub(camera.position);
-    nearGate = toGate.length() < 4.4 && toGate.normalize().dot(facing) > .6;
-    prompt.hidden = !nearGate;
+    nearGate = !!gate?.sealed && toGate.length() < 4.4 && toGate.normalize().dot(facing) > .6;
+    // The tome sits below eye level, so judge reach and facing in the horizontal plane only.
+    toGate.copy(lecternPosition).sub(camera.position).setY(0);
+    const reach = toGate.length();
+    facing.setY(0).normalize();
+    nearLectern = !!level.lectern && !gate?.sealed && reach < 2.6 && (reach < .8 || toGate.normalize().dot(facing) > .5);
+    prompt.hidden = !nearGate && !nearLectern;
+    const promptText = nearGate ? 'Break the seal' : 'Read the tome';
+    if (prompt.dataset.text !== promptText) { prompt.dataset.text = promptText; prompt.innerHTML = `<kbd>E</kbd> ${promptText}`; }
     const z = player.body.end.z;
-    $('#location-name').textContent = z > 85 ? 'The forgotten passage' : z > 69 ? 'The outer gatehouse' : z > 6 ? 'The crossing' : z > -14 ? 'The silent forecourt' : 'The sealed gate';
+    $('#location-name').textContent = z > 85 ? 'The forgotten passage' : z > 69 ? 'The outer gatehouse' : z > 6 ? 'The crossing' : z > -14 ? 'The silent forecourt' : z > -24 ? (gate?.sealed ? 'The sealed gate' : 'The open gate') : 'The hall of arrival';
   }
   const view = started ? camera : preview;
   // Wind is strongest out on the open bridge, muffled inside the passage.
   const z = view.position.z;
-  audio.update(view, z > 86 ? .1 : z > 6 ? 1 : .6);
+  audio.update(view, (z > 86 ? .1 : z > 6 ? 1 : .6) * (1 - indoors));
   audio.maybeMoan(abyssVoices);
   renderer.info.reset();
   sky.mesh.position.copy(view.position);
@@ -398,13 +469,13 @@ requestAnimationFrame(animate);
 
 // Read-only diagnostics for QA. Gameplay still uses real keyboard and mouse input.
 Object.defineProperty(window, '__fortress', { get: () => ({
-  ready, active, started, completed, nearGate, fps,
+  ready, active, started, completed, nearGate, nearLectern, fps, gateOpen: !gate?.sealed, indoors,
   player: { position: player.body.end.toArray(), grounded: player.grounded },
   draws: renderer.info.render.calls, triangles: renderer.info.render.triangles,
 }) });
 
 // Dev-only GPU benchmark: renders frames back-to-back, waiting for the GPU each time.
-if (import.meta.env.DEV) Object.assign(window, { __bench: (frames = 60, part = 'all') => {
+if (import.meta.env.DEV) Object.assign(window, { __teleport: (x: number, z: number) => { player.reset([x, 0, z]); }, __bench: (frames = 60, part = 'all') => {
   const gl = renderer.getContext();
   const view = started ? camera : preview;
   const saved = { bloom: post.bloom.enabled, shadows: renderer.shadowMap.enabled };

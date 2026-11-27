@@ -14,7 +14,9 @@ def arguments():
     return parser.parse_args(sys.argv[sys.argv.index('--') + 1:])
 
 
-def export_collection(collection, path, merge=False, exclude=None, draco=False):
+def export_collection(collection, path, merge=False, exclude=None, draco=False, group_prop=None):
+    """merge batches by material; group_prop additionally keeps objects with different values of that
+    custom property apart (e.g. each door leaf) and tags the batch with it as a glTF extra."""
     # Export disposable copies so the editable .blend keeps its modular objects.
     temporary = bpy.data.collections.new('_Export')
     bpy.context.scene.collection.children.link(temporary)
@@ -26,9 +28,11 @@ def export_collection(collection, path, merge=False, exclude=None, draco=False):
             if source.type != 'MESH' or source in skip:
                 continue
             key = tuple(slot.material.name if slot.material else '' for slot in source.material_slots)
+            if group_prop:
+                key = (str(source.get(group_prop, '')),) + key
             buckets.setdefault(key if merge else (source.name,), []).append(source)
         depsgraph = bpy.context.evaluated_depsgraph_get()
-        for index, sources in enumerate(buckets.values()):
+        for index, (bucket, sources) in enumerate(buckets.items()):
             vertices, faces, material_indices, smooth = [], [], [], []
             for source in sources:
                 evaluated = source.evaluated_get(depsgraph)
@@ -54,7 +58,13 @@ def export_collection(collection, path, merge=False, exclude=None, draco=False):
             # Keep per-face smoothing: smooth faces share vertices (smaller files, soft rock light).
             data.polygons.foreach_set('use_smooth', smooth)
             data.update()
-            obj = bpy.data.objects.new(data.name, data)
+            # Unmerged exports keep source names (collision proxies are looked up by name at runtime).
+            name = data.name if merge else sources[0].name
+            if group_prop:
+                name = f'{group_prop}_{bucket[0]}_{index:02d}'
+            obj = bpy.data.objects.new(name, data)
+            if group_prop:
+                obj[group_prop] = bucket[0]
             temporary.objects.link(obj)
         bpy.context.view_layer.update()
         bpy.ops.object.select_all(action='DESELECT')
@@ -93,7 +103,11 @@ def export(root):
     export_collection(bpy.data.collections['Visuals'], out / 'fortress.glb', merge=True, exclude=terrain)
     if terrain:
         export_collection(terrain, out / 'terrain.glb', merge=True, draco=True)
-    export_collection(bpy.data.collections['Collision'], out / 'collision.glb', merge=True)
+    doors = bpy.data.collections.get('Doors')
+    if doors:
+        # Moving parts: one batch per leaf and material, tagged so the runtime can hinge them.
+        export_collection(doors, out / 'doors.glb', merge=True, group_prop='door_leaf')
+    export_collection(bpy.data.collections['Collision'], out / 'collision.glb', merge=False)
 
     def marker(name):
         obj = bpy.data.objects.get(name)
@@ -102,9 +116,16 @@ def export(root):
         x, y, z = obj.matrix_world.translation
         return [round(x, 5), round(z, 5), round(-y, 5)]
 
-    torches = [marker(obj.name) for obj in bpy.data.objects if obj.name.startswith('Torch_')]
-    data = {'spawn': marker('PlayerSpawn'), 'end': marker('GateSeal'), 'torches': torches,
+    def markers(prefix):
+        return [marker(obj.name) for obj in sorted(bpy.data.objects, key=lambda o: o.name) if obj.name.startswith(prefix)]
+
+    data = {'spawn': marker('PlayerSpawn'), 'end': marker('GateSeal'), 'torches': markers('Torch_'),
+            'candles': markers('Candle_'), 'shafts': markers('Shaft_'),
             'units': 'meters', 'source': 'scenes/nether-fortress.blend'}
+    if bpy.data.objects.get('Lectern'):
+        data['lectern'] = marker('Lectern')
+    if 'interior' in bpy.context.scene:
+        data['interior'] = list(bpy.context.scene['interior'])
     staging = out / 'level.exporting.json'
     staging.write_text(json.dumps(data, indent=2) + '\n')
     os.replace(staging, out / 'level.json')

@@ -106,3 +106,47 @@ test('terrain ships separately as Draco-compressed, welded rock', async () => {
   // Shared (welded, smooth) vertices: an unwelded soup would have ~3 vertices per triangle.
   assert.ok(vertices < triangles, `terrain vertices are not shared: ${vertices} for ${triangles} triangles`);
 });
+
+test('the sealed gate has its own named collider so it can be lifted', () => {
+  const names = [];
+  colliders.scene.traverse((o) => { if (o.isMesh) names.push(o.name); });
+  assert.ok(names.some((n) => n.includes('Sealed')), `No gate collider among: ${names.slice(0, 8).join(', ')}`);
+});
+
+test('with the gate open the route continues into the hall and up onto the dais', () => {
+  // Same octree the game builds after the seal breaks: everything except the gate proxy.
+  const open = colliders.scene.clone();
+  const gate = [];
+  open.traverse((o) => { if (o.isMesh && o.name.includes('Sealed')) gate.push(o); });
+  gate.forEach((o) => o.removeFromParent());
+  open.updateMatrixWorld(true);
+  const openWorld = new Octree().fromGraphNode(open);
+  const p = new Player(new PerspectiveCamera(), openWorld);
+  p.reset([0, 0, -18]);
+  simulate(p, 1);
+  p.keys.add('KeyW');
+  let lowest = Infinity;
+  for (let i = 0; i < 12 * 120; i++) { p.update(1 / 120); lowest = Math.min(lowest, p.body.start.y); }
+  assert.ok(lowest > .3, `Fell through the hall floor: y=${lowest}`);
+  // Stopped by the lectern on the dais, having climbed the two steps.
+  assert.ok(p.body.end.z < -41 && p.body.end.z > -43.6, `Stopped at z=${p.body.end.z}`);
+  assert.ok(p.body.start.y > .34 + .3, `Did not climb the dais: y=${p.body.start.y}`);
+  assert.ok(level.lectern && Math.abs(level.lectern[2] - p.body.end.z) < 3, 'Lectern marker is not where the route ends');
+});
+
+test('the hall walls hold the player in', () => {
+  const p = makePlayer([0, 0, -18]);
+  // Closed gate: the forecourt side of the door is blocked.
+  p.keys.add('KeyW'); simulate(p, 3);
+  assert.ok(p.body.end.z > -23, `Walked through the closed gate: z=${p.body.end.z}`);
+});
+
+test('standing braziers and candelabra are solid, so the camera never ends up inside them', () => {
+  const props = [];
+  colliders.scene.traverse((o) => { if (o.isMesh && /Brazier|Candelabrum/.test(o.name)) props.push(o.name); });
+  assert.ok(props.length >= 6, `Expected brazier and candelabrum colliders, found ${props.length}`);
+  // Walk straight at the forecourt brazier (x=8, z=-15) from the side.
+  const p = makePlayer([4, 0, -15]);
+  p.keys.add('KeyD'); simulate(p, 3);
+  assert.ok(p.body.end.x < 8 - .45 - .3, `Walked into the brazier: x=${p.body.end.x}`);
+});

@@ -190,24 +190,28 @@ export function createMist(scene: THREE.Scene) {
 }
 
 /** Camera-facing flames, one draw call for every brazier. Bright enough to bloom. */
-export function createFires(positions: THREE.Vector3[]) {
+export function createFires(positions: THREE.Vector3[], sizes: number[] = []) {
   const geometry = new THREE.PlaneGeometry(1, 1).translate(0, .5, 0);
   const seeds = new Float32Array(positions.map((_, i) => Math.random() * 10 + i));
   geometry.setAttribute('seed', new THREE.InstancedBufferAttribute(seeds, 1));
+  // Per-flame size: braziers are 1, candles much smaller.
+  geometry.setAttribute('size', new THREE.InstancedBufferAttribute(new Float32Array(positions.map((_, i) => sizes[i] ?? 1)), 1));
   const uniforms = { time: { value: 0 } };
   const material = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms,
     vertexShader: `
-      attribute float seed; uniform float time; varying vec2 vUv; varying float vSeed;
+      attribute float seed; attribute float size; uniform float time; varying vec2 vUv; varying float vSeed; varying float vSize;
       void main(){
-        vUv = uv; vSeed = seed;
+        vUv = uv; vSeed = seed; vSize = size;
         vec4 center = modelViewMatrix * instanceMatrix * vec4(0., 0., 0., 1.);
-        float flicker = .92 + .1*sin(time*9. + seed*20.) + .05*sin(time*23. + seed);
-        center.xy += position.xy * vec2(.95, 1.6) * flicker;
+        // Braziers roar; candle flames barely waver (a dozen pulsing candles near the camera flicker the whole bloomed frame).
+        float wobble = .08*sin(time*5.3 + seed*20.) + .035*sin(time*9.1 + seed);
+        float flicker = .95 + wobble * mix(.2, 1., step(.5, size));
+        center.xy += position.xy * vec2(.95, 1.6) * flicker * size;
         gl_Position = projectionMatrix * center;
       }`,
     fragmentShader: `
-      varying vec2 vUv; varying float vSeed; uniform float time;
+      varying vec2 vUv; varying float vSeed; varying float vSize; uniform float time;
       ${noiseGLSL}
       void main(){
         float t = time*2.6 + vSeed*13.;
@@ -219,12 +223,12 @@ export function createFires(positions: THREE.Vector3[]) {
         vec3 fire = mix(vec3(1., .22, .03), vec3(1., .78, .42), body*body) * body * 5.;
         float glow = exp(-length(vec2((vUv.x - .5)*2.2, (vUv.y - .22)*2.4))*3.2) * .35;
         fire += vec3(1., .38, .08) * glow;
-        gl_FragColor = vec4(fire, 1.);
+        gl_FragColor = vec4(fire * mix(.6, 1., step(.5, vSize)), 1.);
       }`,
   });
   const mesh = new THREE.InstancedMesh(geometry, material, positions.length);
   const matrix = new THREE.Matrix4();
-  positions.forEach((p, i) => mesh.setMatrixAt(i, matrix.makeTranslation(p.x, p.y - .12, p.z)));
+  positions.forEach((p, i) => mesh.setMatrixAt(i, matrix.makeTranslation(p.x, p.y - .12 * (sizes[i] ?? 1), p.z)));
   mesh.frustumCulled = false;
   mesh.renderOrder = 5;
   return { mesh, update(time: number) { uniforms.time.value = time; } };

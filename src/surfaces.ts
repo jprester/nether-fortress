@@ -1,5 +1,5 @@
 import { dressWindows, shadeRavine } from './ravine';
-import { BufferAttribute, Color, Mesh, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector3 } from 'three';
+import { BufferAttribute, CanvasTexture, Color, DoubleSide, Mesh, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector3 } from 'three';
 
 // Tints are multiplied over near-black albedo; env is how much violet sky the stone reflects.
 const GOTHIC: Record<string, { file: string; tint: string; env: number; normal: number }> = {
@@ -20,6 +20,7 @@ export function fortressSurfaces(anisotropy: number) {
 
     if (name.includes('candlelight')) { dressWindows(mesh, original); return; }
     if (name.includes('Rose')) { dressRoseWindow(mesh, original, loader); return; }
+    if (name.includes('Moon glass')) { dressLeadedGlass(mesh, original); return; }
     const family = name.includes('Basalt') ? 'marble' : name.startsWith('Stone') ? 'masonry' :
       name.includes('worn edges') ? 'trim' : name.includes('slate') ? 'slate' :
       name.includes('Iron') ? 'iron' : name.includes('oak') ? 'oak' : null;
@@ -137,4 +138,63 @@ function dressCliffs(mesh: Mesh, original: MeshStandardMaterial, loader: Texture
   material.envMapIntensity = .25;
   mesh.material = material;
   if (range) mesh.userData.noShadow = true;
+}
+
+let leadedGlassTexture: CanvasTexture | undefined;
+/** Quarry glazing: a diamond lattice of dark lead came holding faintly tinted, see-through panes. */
+function leadedGlass() {
+  if (leadedGlassTexture) return leadedGlassTexture;
+  // Per pixel: diagonal coordinates give each diamond an index (for its tint) and the lead lines.
+  const size = 256, cell = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const image = ctx.createImageData(size, size);
+  const hash = (i: number, j: number) => { const h = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return h - Math.floor(h); };
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const a = (x + y) / cell, b = (x - y + size) / cell;
+      const i = Math.floor(a) % 4, j = Math.floor(b) % 4;
+      const edge = Math.min(a % 1, 1 - a % 1, b % 1, 1 - b % 1) * cell;   // px to nearest lead line
+      const lead = edge < 3.2;
+      const tint = hash(i, j), clear = hash(j + 9, i + 3);
+      const o = (y * size + x) * 4;
+      if (lead) { image.data.set([16, 14, 22, 255], o); continue; }
+      // Old glass: pale silver-violet, each pane a little different, slightly darker toward its rim.
+      const rim = Math.min(edge / 14, 1);
+      image.data.set([168 + tint * 34, 158 + tint * 26, 208 + tint * 30, (.1 + clear * .14 + (1 - rim) * .14) * 255], o);
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  leadedGlassTexture = new CanvasTexture(canvas);
+  leadedGlassTexture.colorSpace = SRGBColorSpace;
+  leadedGlassTexture.wrapS = leadedGlassTexture.wrapT = RepeatWrapping;
+  return leadedGlassTexture;
+}
+
+function dressLeadedGlass(mesh: Mesh, material: MeshStandardMaterial) {
+  // Windows face +-x: planar UVs from world z (across) and y (up), ~0.45 m diamonds.
+  const geometry = mesh.geometry;
+  const positions = geometry.getAttribute('position');
+  const uv = new Float32Array(positions.count * 2);
+  for (let i = 0; i < positions.count; i++) {
+    uv[i * 2] = positions.getZ(i) / .9;
+    uv[i * 2 + 1] = positions.getY(i) / .9;
+  }
+  geometry.setAttribute('uv', new BufferAttribute(uv, 2));
+  const glass = leadedGlass();
+  material.map = glass;
+  material.emissiveMap = glass;
+  material.color.set('#ffffff');
+  material.emissive.set('#7d70b8');
+  material.emissiveIntensity = .42;
+  material.transparent = true;
+  material.depthWrite = false;
+  material.side = DoubleSide;
+  material.roughness = .15;
+  material.metalness = 0;
+  material.envMapIntensity = .8;
+  mesh.renderOrder = 3;
+  mesh.castShadow = false;
+  mesh.userData.noShadow = true;
 }

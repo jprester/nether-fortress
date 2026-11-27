@@ -19,7 +19,7 @@ export function shadeRavine(material: MeshStandardMaterial, maps: { color: Textu
     shader.vertexShader = 'varying vec3 cliffPosition;\nvarying vec3 cliffNormal;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', `#include <begin_vertex>
       cliffPosition = (modelMatrix * vec4(position, 1.)).xyz;
-      cliffNormal = normalize(mat3(modelMatrix) * objectNormal);`);
+      cliffNormal = mat3(modelMatrix) * objectNormal;`);
     shader.fragmentShader = `
       varying vec3 cliffPosition;
       varying vec3 cliffNormal;
@@ -40,7 +40,9 @@ export function shadeRavine(material: MeshStandardMaterial, maps: { color: Textu
         h = mix(h, vec4(cliffHash(i), cliffHash(i+vec3(0,1,0)), cliffHash(i+vec3(0,0,1)), cliffHash(i+vec3(0,1,1))), f.x);
         return mix(mix(h.x,h.y,f.y),mix(h.z,h.w,f.y),f.z);
       }
-      vec3 cliffWeights() { vec3 w = pow(abs(normalize(cliffNormal)), vec3(4.)); return w / (w.x + w.y + w.z); }
+      // Degenerate (decimated) triangles can carry zero-length normals; never normalize zero.
+      vec3 cliffN() { float l = length(cliffNormal); return l > 1e-5 ? cliffNormal / l : vec3(0., 1., 0.); }
+      vec3 cliffWeights() { vec3 w = pow(abs(cliffN()), vec3(4.)); return w / max(w.x + w.y + w.z, 1e-5); }
       vec4 cliffSample(sampler2D map, vec3 w) {
         vec3 p = cliffPosition * cliffScale;
         return texture2D(map, p.zy) * w.x + texture2D(map, p.xz) * w.y + texture2D(map, p.xy) * w.z;
@@ -53,13 +55,14 @@ export function shadeRavine(material: MeshStandardMaterial, maps: { color: Textu
         float roughnessFactor = roughness * cliffSample(cliffRough, cliffW).g;`)
       .replace('#include <normal_fragment_maps>', `
         // Whiteout-blended triplanar normal map, built in world space then moved to view space.
-        vec3 wn = normalize(cliffNormal);
+        vec3 wn = cliffN();
         vec3 p = cliffPosition * cliffScale;
         vec2 nX = (texture2D(cliffNormalMap, p.zy).xy * 2. - 1.) * 1.3;
         vec2 nY = (texture2D(cliffNormalMap, p.xz).xy * 2. - 1.) * 1.3;
         vec2 nZ = (texture2D(cliffNormalMap, p.xy).xy * 2. - 1.) * 1.3;
         vec3 tX = vec3(nX + wn.zy, wn.x), tY = vec3(nY + wn.xz, wn.y), tZ = vec3(nZ + wn.xy, wn.z);
-        vec3 worldNormal = normalize(tX.zyx * cliffW.x + tY.xzy * cliffW.y + tZ.xyz * cliffW.z);
+        vec3 blended = tX.zyx * cliffW.x + tY.xzy * cliffW.y + tZ.xyz * cliffW.z;
+        vec3 worldNormal = dot(blended, blended) > 1e-10 ? normalize(blended) : wn;
         normal = normalize((viewMatrix * vec4(worldNormal, 0.)).xyz);`)
       .replace('#include <fog_fragment>', haze ? `
         // Each farther layer sinks deeper into the violet haze; the feet vanish into the abyss mist.

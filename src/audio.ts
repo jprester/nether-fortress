@@ -5,7 +5,7 @@ import { Vector3 as V3 } from 'three';
  * Generated soundscape (Stable Audio 3, files in public/audio): wind, spatial torch fire,
  * footsteps, distant moans, thunder and a very quiet dark-ambient bed.
  */
-const FILES = ['wind', 'torch', 'music', 'steps', 'seal', 'moan-1', 'moan-2', 'thunder-1', 'thunder-2'] as const;
+const FILES = ['wind', 'torch', 'music', 'steps', 'seal', 'moan-1', 'moan-2', 'thunder-1', 'thunder-2', 'door', 'hall'] as const;
 type Sound = typeof FILES[number];
 const STEP_SLOT = .6, STEP_COUNT = 10;
 
@@ -14,6 +14,9 @@ export class AtmosphereAudio {
   private master?: GainNode;
   private reverb?: ConvolverNode;
   private windGain?: GainNode;
+  private hallGain?: GainNode;
+  private stepsEcho?: GainNode;
+  private interior = 0;
   // Mix buses: music, ambience (wind, fire, thunder, moans, seal) and footsteps.
   private musicBus?: GainNode;
   private ambienceBus?: GainNode;
@@ -76,6 +79,9 @@ export class AtmosphereAudio {
     this.reverb.buffer = impulse;
     const wet = ctx.createGain(); wet.gain.value = .45;
     this.reverb.connect(wet).connect(this.ambienceBus);
+    // Indoors, footsteps also ring through the long reverb.
+    this.stepsEcho = ctx.createGain(); this.stepsEcho.gain.value = 0;
+    this.stepsBus.connect(this.stepsEcho).connect(this.reverb);
     this.loading = Promise.all(FILES.map(async (name) => {
       try {
         const response = await fetch(`${import.meta.env.BASE_URL}audio/${name}.mp3`);
@@ -100,6 +106,7 @@ export class AtmosphereAudio {
   private startBeds() {
     const ctx = this.context!;
     this.windGain = this.loopSource('wind', .55, this.ambienceBus!);
+    this.hallGain = this.loopSource('hall', 0, this.ambienceBus!);
     const music = this.loopSource('music', 0, this.musicBus!);
     // The music arrives slowly and stays far beneath the wind.
     music?.gain.setTargetAtTime(.22, ctx.currentTime + 2, 8);
@@ -137,7 +144,11 @@ export class AtmosphereAudio {
       l.setPosition(camera.position.x, camera.position.y, camera.position.z);
       l.setOrientation(this.forward.x, this.forward.y, this.forward.z, 0, 1, 0);
     }
-    this.windGain?.gain.setTargetAtTime(.25 + exposure * .45, t, 1.5);
+    // Inside the hall the wind drops to a murmur and the room tone takes over.
+    const inside = this.interior;
+    this.windGain?.gain.setTargetAtTime((.25 + exposure * .45) * (1 - inside * .82), t, 1.2);
+    this.hallGain?.gain.setTargetAtTime(inside * .7, t, 1.2);
+    this.stepsEcho?.gain.setTargetAtTime(inside * .55, t, .5);
   }
 
   /** Occasionally something vast calls out from one of the given places. */
@@ -170,6 +181,15 @@ export class AtmosphereAudio {
   }
 
   seal() { this.oneShot('seal', .9, 1); }
+
+  /** 0 outdoors .. 1 inside the hall. */
+  setInterior(amount: number) { this.interior = amount; }
+
+  /** The seal breaks with its boom; the leaves groan open a moment later. */
+  openGate(position: Vector3) {
+    this.oneShot('seal', .9, .92, position);
+    this.oneShot('door', 1, 1, position, 1.1);
+  }
 
   private oneShot(name: Sound, level: number, rate: number, position?: Vector3, delay = 0) {
     const ctx = this.context, buffer = this.buffers.get(name);

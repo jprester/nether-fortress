@@ -1,10 +1,10 @@
 # Nether Fortress — The Approach
 
-A short first-person walk in the browser: from a torchlit passage, across a bridge over a misty abyss, to the sealed gate of a black gothic cathedral-fortress under an alien storm sky. Built in three.js, with a procedural Blender scene and locally generated textures and sound.
+A short first-person walk in the browser: from a torchlit passage, across a bridge over a misty abyss, through the sealed gate of a black gothic cathedral-fortress under an alien storm sky, into a candlelit hall where a tome waits. Built in three.js, with a procedural Blender scene and locally generated textures and sound.
 
 **Play:** https://www.jankoprester.com/nether-fortress/ (desktop, keyboard and mouse)
 
-This is prototype 01: an atmospheric exploration, with no enemies or interiors yet. Direction and next steps are in [`docs/PLAN.md`](docs/PLAN.md).
+This is prototype 01: an atmospheric exploration with one interior and no enemies yet. Direction and next steps are in [`docs/PLAN.md`](docs/PLAN.md).
 
 ## Play locally
 
@@ -24,7 +24,7 @@ Open the Local URL printed by Vite. Click **Enter the fortress**.
 | Click and drag | Look when an embedded browser blocks mouse capture |
 | Shift | Run |
 | Space | Jump |
-| E | Touch the seal when looking at the nearby main gate |
+| E | Break the seal at the main gate; read the tome in the hall |
 | R | Restart from the passage |
 | Escape | Pause / release mouse; closes Settings |
 
@@ -46,10 +46,11 @@ Touch controls are not implemented.
 | `src/ravine.ts` | Triplanar rock shading and the candlelit window atlas |
 | `src/audio.ts` | Web Audio soundscape: music/ambience/footstep buses, spatial torches, moans, thunder |
 | `src/settings.ts` | Settings defaults, persistence and panel binding |
+| `src/hall.ts` | The hinged gate and its opening, indoor/outdoor blend, moonlight shafts with dust, candle clustering |
 | `src/player.ts` | Capsule first-person controller (tested headlessly) |
 | `scripts/blender/` | Procedural scene generator and exporter |
 | `scenes/` | Editable `.blend` files (`nether-fortress.pre-gothic.blend` is the original blockout) |
-| `public/models/` | Exported `fortress.glb`, `terrain.glb` (Draco), `collision.glb`, `level.json` |
+| `public/models/` | Exported `fortress.glb`, `terrain.glb` (Draco), `doors.glb`, `collision.glb`, `level.json` |
 | `public/draco/` | Draco decoder from three.js, used to load `terrain.glb` |
 | `public/textures/`, `public/audio/` | Generated assets used by the game |
 | `archive/` | Unused older textures, kept locally (gitignored) |
@@ -95,6 +96,29 @@ Touch controls are not implemented.
   - The music is a very quiet dark-ambient bed (226 s loop).
   - Loops are crossfaded. Prompts and alternative takes are not in the repo.
 
+## The gate and the Hall of Arrival
+
+- **Opening the gate:**
+  1. Pressing E at the seal makes it flare (a short-lived point light), then shrink away.
+  2. After a beat the two oak leaves swing about 93° inward over six seconds, with a heavy first lurch.
+  3. Once they are a third of the way open, the collision octree is rebuilt without the `COL_Sealed gate` proxy.
+  4. Restarting closes the gate and restores the proxy.
+- **The hall** (generator section *The Hall of Arrival*):
+  - a 17 × 23 m vaulted antechamber with transverse pointed ribs on wall shafts and a steep pointed ceiling
+  - two lancets cut through the west wall, with blind lancets opposite. They are glazed with leaded quarry glass (`Moon glass`, styled in `src/surfaces.ts`): a generated diamond lattice of lead came holding faintly tinted, see-through panes. The wall has real openings, while collision keeps one solid slab.
+  - an inner rose window (`Rose glass inner`)
+  - a two-step dais with the lectern and tome, candles and two candelabra, and two standing braziers
+- **Indoors** (`interiorAmount` in `src/hall.ts`):
+  - A 0–1 blend eased across the gate passage dims the sky lights, the reflections and the wind.
+  - It brings in the hall room tone, footstep echo and a soft violet bounce light near the windows.
+- **Light shafts:** each lancet casts an additive volume swept along the moonlight direction. Its faces fade toward their edges, and dust drifts through it.
+- **Candles:** small instanced flames. Nearby candles are clustered into single, dimmer entries in the torch-light pool.
+- **Ending:** E at the lectern reads the tome and ends the prototype.
+- **Dev:** `?open` starts with the gate open, for framing hall screenshots. `?calm` turns lightning off for steady brightness measurements. `__teleport(x, z)` moves the player.
+- **Flicker budget:**
+  - Fire light and flame shapes stay below about 7 Hz. Faster components, like the 13 Hz and 23 Hz terms used before, read as strobing against nearby walls.
+  - Candle flames waver at a fifth of a brazier's amplitude and burn 40% less hot. A dozen pulsing flames near the camera, multiplied by bloom, otherwise flicker the whole frame.
+
 ## Performance
 
 - Rendering is capped at 60 FPS while playing and 30 FPS on the title and pause screens. 120 Hz displays would otherwise double the GPU work.
@@ -102,7 +126,7 @@ Touch controls are not implemented.
 - A pool of 10 point lights follows the torches ahead of the camera, ranked by distance to a point 18 m in front of it. Every flame still glows.
 - The sky is drawn after the scenery, so the depth test skips hidden sky pixels.
 
-Measured on an M5 at 2400×1350: about 4.4–5.5 ms of GPU time per frame in play, and 7.6 ms on the title view, which is capped at 30 FPS and shows the most rock. The sky (~1.3–1.5 ms) and point lights (~1.2 ms) are the largest costs.
+Measured on an M5 at 2400×1350: about 4.8–5.5 ms of GPU time per frame in play, including the hall, and 8.3 ms on the title view, which is capped at 30 FPS and shows the most rock. The sky (~1.3–1.5 ms) and point lights (~1.2 ms) are the largest costs.
 
 Dev-only helpers:
 
@@ -148,6 +172,12 @@ On macOS the script detects `/Applications/Blender.app/Contents/MacOS/Blender`. 
 | `PlayerSpawn` | Empty at the player's starting floor position |
 | `GateSeal` | Empty at the interaction target inside the main door |
 | `Torch_*` | Empties that position runtime fire, light and torch sound |
+| `Candle_*` | Empties for small candle flames (clustered into dim lights) |
+| `Shaft_*` | Empties at the lancet windows; runtime moonlight shafts start here |
+| `Lectern` | Empty at the tome; reading it ends the prototype |
+| `Doors` collection | Gate leaves and seal, exported to `doors.glb`. Each part's `door_leaf` property (`left`, `right`, `seal`) becomes a glTF extra that the runtime hinges by |
+| `COL_Sealed gate` | The gate's collision proxy; removed from the octree once the gate opens |
+| Scene property `interior` | Hall bounds `[xMin, xMax, zMin, zMax]` in three.js axes, exported to `level.json` |
 
 Material names are part of the contract too. `src/surfaces.ts` picks textures by name:
 
@@ -161,9 +191,12 @@ Material names are part of the contract too. `src/surfaces.ts` picks textures by
 | `Basalt` | Cliffs (triplanar, exported to `terrain.glb`) |
 | `Basalt range` | Mountain ranges (triplanar with their own haze, no shadows) |
 | `Distant candlelight` | Windows |
-| `Rose glass` | Rose window |
+| `Rose glass`, `Rose glass inner` | Rose windows (stained-glass texture, flickering) |
+| `Moon glass`, `Tome glow`, `Candle wax` | Keep their Blender colours and emission |
 
 Use meters in Blender. The export converts Blender Z-up to three.js Y-up, and the playable floor sits at Blender Z = 0. When changing walkable structures, update their **collision proxies as well as their visible geometry**; visual meshes do not become collidable on their own.
+
+**Keep collision at least as far out as the visible geometry.** The player capsule has a 0.34 m radius, and the camera sits on its axis. If decoration (wall shafts, jambs, props, a swung-open door) stands proud of a collision proxy, the camera can end up inside it. From inside, a mesh's faces are culled, so the player sees black, hard-edged holes through the world. Standing braziers, candelabra and the open gate leaves therefore have their own proxies, and the hall's wall proxies are inset to clear the shafts.
 
 ## Verify, build and deploy
 
@@ -178,6 +211,7 @@ Tests load the real exported GLBs and run the real player controller against the
 - scene completeness
 - grounded spawn
 - the full path to the gate
+- the gate's named collider, and the route through the opened gate into the hall and onto the dais
 - parapet collision
 - jump and landing
 - diagonal speed

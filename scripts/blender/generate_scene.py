@@ -34,6 +34,7 @@ terrain = collection('Terrain', visuals)
 passage = collection('Passage', visuals)
 props = collection('Details', visuals)
 collision = collection('Collision')
+doors = collection('Doors')  # moving parts, exported separately to doors.glb
 markers = collection('Markers')
 
 
@@ -61,6 +62,10 @@ gold = material('Ember', (1, .32, .055), emission=3)
 window = material('Distant candlelight', (1, .49, .16), emission=1.8)
 cloth = material('Faded crimson', (.20, .045, .038))
 oak = material('Gate oak', (.09, .06, .045))
+moon_glass = material('Moon glass', (.26, .2, .7), emission=.9)
+rose_inner = material('Rose glass inner', (.85, .16, .07), emission=2.2)
+tome = material('Tome glow', (.16, .32, .25), emission=.22)
+wax = material('Candle wax', (.62, .56, .46))
 lantern = material('Lantern glow', (1, .42, .12), emission=6)
 rose = material('Rose glass', (.85, .16, .07), emission=2.2)
 collision_mat = material('Collision proxy', (.2, .8, .4))
@@ -172,6 +177,8 @@ def torch(x,z,y=2.3,mount='surface',floor=0.,wall_x=None):
     cylinder('Living ember',(x,y+.06,z),.3,.35,gold,props,top=.05,sides=6)
     bottom=y-.5
     if mount=='stand':
+        # Solid, so the player cannot walk into the bowl (the camera inside it blacks out the screen).
+        box('COL_Brazier stand',(x,floor+1.6,z),(.9,3.2,.9),collision_mat,collision)
         cylinder('Brazier pole',(x,(floor+bottom)/2,z),.06,bottom-floor,dark,props)
         cylinder('Brazier collar',(x,bottom-.05,z),.12,.14,dark,props)
         cylinder('Brazier foot',(x,floor+.12,z),.38,.24,trim,props,top=.22)
@@ -197,12 +204,16 @@ def pinnacle(name, x, y, z, s=.7, h=3.5):
     needle(name+' needle', x, y+s*1.6, z, s*.62, h, trim, sides=4)
 
 
-def prism(name, x, y0, z, width, height, depth, mat):
-    """Gable / roof: a triangle in the x-y plane, extruded along z."""
+def prism(name, x, y0, z, width, height, depth, mat, open_bottom=False):
+    """Gable / roof: a triangle in the x-y plane, extruded along z.
+
+    open_bottom leaves out the base face, for roofs over rooms the player can stand in.
+    """
     w, d = width/2, depth/2
     v = [(x-w, y0, z+d), (x+w, y0, z+d), (x, y0+height, z+d),
          (x-w, y0, z-d), (x+w, y0, z-d), (x, y0+height, z-d)]
-    return mesh(name, v, [(0, 1, 2), (5, 4, 3), (0, 3, 4, 1), (1, 4, 5, 2), (2, 5, 3, 0)], mat, castle)
+    faces = [(0, 1, 2), (5, 4, 3), (1, 4, 5, 2), (2, 5, 3, 0)] + ([] if open_bottom else [(0, 3, 4, 1)])
+    return mesh(name, v, faces, mat, castle)
 
 
 def strut(name, a, b, z, thickness, depth, mat=None):
@@ -356,19 +367,112 @@ for side in [-1,1]:
     pinnacle('Gable pinnacle',side*6.2,15.8,-23.2,.9,6.5)
 needle('Gable finial',0,24.8,-23.3,.35,3.5,trim,4)
 battlements('Gate walk merlon',-6,6,15.8,-29.4,.6)
-box('Sealed gate',(0,4.7,-23),(7.5,9.4,.65),oak,castle,solid=True)
-box('Gate leaf seam',(0,4.7,-22.66),(.12,9.4,.06),dark)
-for side in [-1,1]:
-    box('Gate frame post',(side*3.72,4.7,-22.64),(.18,9.4,.1),dark)
+def to_leaf(obj, leaf):
+    """Move a part into the Doors collection, tagged with the leaf it swings with."""
+    for c in list(obj.users_collection):
+        c.objects.unlink(obj)
+    doors.objects.link(obj)
+    obj['door_leaf'] = leaf
+    return obj
+
+
+# Two oak leaves hinged at the jambs (x = +-3.75); they swing inward when the seal breaks.
+box('COL_Sealed gate',(0,4.7,-23),(7.5,9.4,.65),collision_mat,collision)
+for side, leaf in [(-1,'left'),(1,'right')]:
+    to_leaf(box('Gate leaf',(side*1.875,4.7,-23),(3.73,9.4,.65),oak,castle), leaf)
+    to_leaf(box('Gate leaf back',(side*1.875,4.7,-23.36),(3.6,9.2,.08),dark,castle), leaf)
+    box('Gate frame post',(side*3.84,4.7,-22.64),(.18,9.4,.1),dark)
     for y in [1.6,4.7,7.8]:
         # Strap hinge running from the outer edge toward the seam, with a tapered tip.
-        box('Gate strap',(side*2.05,y,-22.62),(3.2,.3,.1),dark)
-        strut('Gate strap tip',(side*.45,y),(side*.18,y),-22.62,.18,.1,dark)
+        to_leaf(box('Gate strap',(side*2.05,y,-22.62),(3.2,.3,.1),dark), leaf)
+        to_leaf(strut('Gate strap tip',(side*.45,y),(side*.18,y),-22.62,.18,.1,dark), leaf)
         for k in range(7):
-            box('Gate stud',(side*(3.45-k*.47),y,-22.55),(.11,.11,.08),dark)
-box('Gate lintel beam',(0,9.25,-22.62),(7.5,.3,.1),dark)
-cylinder('Gate seal',(0,2.3,-22.45),.4,.10,gold,props,sides=4).rotation_euler.x=math.pi/2
+            to_leaf(box('Gate stud',(side*(3.45-k*.47),y,-22.55),(.11,.11,.08),dark), leaf)
+to_leaf(box('Gate leaf seam',(.03,4.7,-22.66),(.1,9.4,.06),dark), 'right')
+for side in [-1,1]:
+    # Where each leaf rests once open, along the passage wall; unreachable while the gate is sealed.
+    box('COL_Open gate leaf',(side*3.72,4.7,-24.9),(.8,9.4,3.9),collision_mat,collision)
+box('Gate lintel beam',(0,9.25,-22.62),(7.9,.3,.1),dark)
+seal = cylinder('Gate seal',(0,2.3,-22.45),.4,.10,gold,props,sides=4)
+seal.rotation_euler.x=math.pi/2
+to_leaf(seal, 'seal')
 marker('GateSeal',(0,1.5,-23))
+
+# --- The Hall of Arrival: a vaulted antechamber behind the gate -----------------
+HALL_X, HALL_Z0, HALL_Z1, WALL_TOP = 8.4, -23.3, -46.4, 14
+bpy.context.scene['interior'] = [-HALL_X, HALL_X, HALL_Z1, -23.6]   # x min/max, z min/max (three.js)
+hall = castle
+hall_length = HALL_Z0 - HALL_Z1
+hall_mid = (HALL_Z0 + HALL_Z1) / 2
+box('Hall floor',(0,-.65,hall_mid),(HALL_X*2+2.4,1.3,hall_length),group=hall,solid=True)
+for side in [-1,1]:
+    wall_x, wall_z0, wall_z1 = side*(HALL_X+.6), -29.5, HALL_Z1
+    # Collision stays one solid slab, inset to clear the wall shafts, rib jambs and capitals
+    # (they stand 0.55 m proud of the wall); the visible west wall has real openings for the lancets.
+    box(f'COL_Hall wall {side}',(side*(HALL_X-.65+1.25),WALL_TOP/2,(wall_z0+wall_z1)/2),(2.5,WALL_TOP,wall_z0-wall_z1),collision_mat,collision)
+    if side > 0:
+        box('Hall wall',(wall_x,WALL_TOP/2,(wall_z0+wall_z1)/2),(1.2,WALL_TOP,wall_z0-wall_z1),group=hall)
+    else:
+        box('Hall wall low',(wall_x,2.5,(wall_z0+wall_z1)/2),(1.2,5,wall_z0-wall_z1),group=hall)
+        box('Hall wall high',(wall_x,13,(wall_z0+wall_z1)/2),(1.2,2,wall_z0-wall_z1),group=hall)
+        edges = [wall_z0, -34.75+.9, -34.75-.9, -42+.9, -42-.9, wall_z1]
+        for a, b in zip(edges[::2], edges[1::2]):
+            box('Hall wall pier',(wall_x,8.5,(a+b)/2),(1.2,7,a-b),group=hall)
+box('Hall back wall',(0,13,HALL_Z1-.6),(HALL_X*2+2.4,26,1.2),group=hall,solid=True)
+box('Hall front wall',(0,20.2,-30),(HALL_X*2+2.4,12.4,1),group=hall)
+for side in [-1,1]:
+    box('Hall front pier',(side*6.2,7,-30),(4.4,14,1),group=hall,solid=True)
+# Steep pointed ceiling under the outer roof, and the roof itself.
+for side in [-1,1]:
+    strut('Hall vault',(side*(HALL_X+.2),WALL_TOP-.4),(0,24.6),hall_mid-3.4,.5,hall_length-6.8,stone[2])
+prism('Hall roof',0,WALL_TOP,hall_mid-3.5,HALL_X*2+3.4,12.4,hall_length-6.4,roof,open_bottom=True)
+for side in [-1,1]:
+    for z in [-31.5,-46]:
+        pinnacle('Hall pinnacle',side*(HALL_X+1.3),WALL_TOP,z,.8,4.5)
+# Transverse ribs on wall shafts, three bays deep.
+for z in [-31,-38.5,-45.6]:
+    arch('Hall rib',0,0,z,HALL_X*2-1.1,24,.9,hall)
+    for side in [-1,1]:
+        box('Hall shaft',(side*(HALL_X-.25),6.5,z),(.6,13,1.1),trim)
+        box('Hall capital',(side*(HALL_X-.35),13.1,z),(1,.5,1.4),trim)
+        box('Hall base',(side*(HALL_X-.3),.3,z),(1,.6,1.4),trim)
+# Moonlit lancets on the west (left) wall, blind lancets opposite; shafts of light fall from the windows.
+for z in [-34.75,-42]:
+    # Leaded glass set halfway into the wall opening; the lattice and transparency come from the runtime material.
+    box('Hall lancet',(-HALL_X-.6,8.5,z),(.04,7,1.8),moon_glass)
+    box('Hall lancet sill',(-HALL_X+.05,4.9,z),(.5,.25,2.2),trim)
+    box('Hall lancet head',(-HALL_X+.05,12.1,z),(.5,.25,2.2),trim)
+    for y in [6.8,8.5,10.2]:
+        box('Hall lancet bar',(-HALL_X-.55,y,z),(.1,.09,1.8),dark)
+    box('Hall lancet mullion',(-HALL_X-.55,8.5,z),(.1,7,.11),dark)
+    box('Hall blind lancet',(HALL_X-.03,8.5,z),(.1,7,1.8),dark)
+    marker(f'Shaft_{len([o for o in markers.objects if o.name.startswith("Shaft_")]):02d}',(-HALL_X+.2,8.5,z))
+# The inner rose window above the dais.
+cylinder('Inner rose window',(0,18.2,HALL_Z1+.02),3.4,.2,rose_inner,hall,sides=48).rotation_euler.x=math.pi/2
+cylinder('Inner rose ring',(0,18.2,HALL_Z1-.06),3.9,.2,trim,hall,sides=48).rotation_euler.x=math.pi/2
+# Dais, lectern and the tome; candles crowd around it.
+box('Dais step',(0,.09,-42.6),(9,.18,7.6),trim,hall,solid=True)
+box('Dais top',(0,.27,-43.4),(7,.18,6),trim,hall,solid=True)
+box('Lectern pedestal',(0,.86,-43.8),(.7,1.0,.55),trim,hall,solid=True)
+strut('Lectern desk',(0,1.36),(0,1.62),-43.8,.12,.9,dark)
+box('Lectern desk top',(0,1.5,-43.75),(1.2,.1,.8),dark)
+box('Tome',(0,1.6,-43.72),(.62,.1,.44),tome)
+marker('Lectern',(0,1.3,-43.6))
+candle_spots = [(-1.3,.36,-42.4,.5),(1.4,.36,-42.6,.42),(-.9,.36,-44.6,.34),(1.1,.36,-44.4,.55),(-2.8,.36,-41.2,.3),(2.6,.36,-41.5,.38),
+                (-.45,1.55,-43.45,.14),(.5,1.55,-43.5,.12)]
+for x, base, z, h in candle_spots:
+    cylinder('Candle',(x,base+h/2,z),.05 if h < .2 else .07,h,wax,props,sides=6)
+    marker(f'Candle_{len([o for o in markers.objects if o.name.startswith("Candle_")]):02d}',(x,base+h+.05,z))
+for side in [-1,1]:
+    # Iron candelabra on each side of the dais (solid, like the braziers).
+    box('COL_Candelabrum',(side*3.4,1.6,-44.2),(1.3,3.2,.6),collision_mat,collision)
+    cylinder('Candelabrum stem',(side*3.4,1.2,-44.2),.05,2.4,dark,props)
+    box('Candelabrum arm',(side*3.4,2.35,-44.2),(1.1,.06,.06),dark)
+    for dx in [-.5,0,.5]:
+        cylinder('Candle',(side*3.4+dx,2.5,-44.2),.05,.22,wax,props,sides=6)
+        marker(f'Candle_{len([o for o in markers.objects if o.name.startswith("Candle_")]):02d}',(side*3.4+dx,2.66,-44.2))
+    # Standing braziers light the hall.
+    torch(side*6.4,-33,2.4,'stand')
 
 cliff('Fortress bedrock',0,-52,-80,49,78)
 for side in [-1,1]:

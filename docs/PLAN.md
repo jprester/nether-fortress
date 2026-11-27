@@ -82,11 +82,29 @@ Live at https://www.jankoprester.com/nether-fortress/. It is a short walk from t
    - Open question: are three seals the final key, or a placeholder for something stranger (a name learned in pieces, something the tome set in motion)?
 4. **An intro moment.** A short arrival sequence: a slow camera drift over the abyss to the passage, the music swelling, a line of narration or a journal entry setting up the apprentice's purpose.
 
+### Threats: seen as little as possible
+
+Agreed 27 November 2026. A monster is scariest before the player gets a good look at it, so threats come in three tiers:
+
+1. **Presence** (most of the game): never seen. Candles gutter, doors slam, footsteps overhead, breathing behind a shelf. Built from systems that exist already: the gutter, the slam, positional sound.
+2. **Glimpses:** brief or partial. Abstract entities, procedurally modelled and animated by shaders rather than rigs:
+   - *The Tall One:* a too-thin figure with wrongly bending limbs, seen only in lightning flashes or at the edge of torchlight. It never runs; it is simply closer each time.
+   - *The Hollow:* a darkness that swallows light. Torches gutter and colours drain as it passes.
+   - *The Choir:* pale, smooth masks hanging in the air, turning one by one to face you.
+   - *The Mass:* writhing tendrils pouring through a doorway or up a well; never a body.
+   - *The Watcher:* moves only while off screen.
+3. **Hunts** (rare set-pieces): something that moves and searches; the player hides until it gives up.
+   - Possibly a rigged Mixamo character (Paladin, Drake or Maynard are downloaded), darkened and mostly kept in shadow. The Paladin as a fallen guardian of the keep (what E. became?) fits the story.
+   - Pipeline: a Blender script merges each character's FBX clips into one GLB with one skeleton and compressed textures; three.js plays them with an animation mixer.
+   - AI: a state machine (dormant, wandering, investigating, hunting, searching, giving up); sight as a cone plus line of sight against the collision octree; hearing from footsteps, doors and the bar; darkness from the torch positions; a waypoint graph placed as Blender markers.
+
+**First step:** one glimpse-tier entity, added with the Ossuary or the Cisterns, before any hunt AI.
+
 ### Later
 
 - **Sanity system v1:** a meter (diegetic if possible), visual and audio distortion, recovery in light.
 - **First spell:** a light spell with a trade-off.
-- **First presence:** something heard and glimpsed, never fully seen, that reacts to light and noise. It only needs to hunt, lose the player and give up.
+- **First hunt** (tier 3 above), once a glimpse has proved the tone: a hunter that reacts to light and noise, and only needs to hunt, lose the player and give up.
 - **Journals and lore pickups** that tell the apprentice's story and the realm's.
 - **Hiding places:** closets, alcoves, shadows.
 - **Save and checkpoint system.**

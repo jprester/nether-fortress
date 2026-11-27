@@ -21,6 +21,7 @@ export function fortressSurfaces(anisotropy: number) {
     if (name.includes('candlelight')) { dressWindows(mesh, original); return; }
     if (name.includes('Rose')) { dressRoseWindow(mesh, original, loader); return; }
     if (name.includes('Moon glass')) { dressLeadedGlass(mesh, original); return; }
+    if (name.includes('Tome page')) { dressTomePages(mesh, original, loader); return; }
     const family = name.includes('Basalt') ? 'marble' : name.startsWith('Stone') ? 'masonry' :
       name.includes('worn edges') ? 'trim' : name.includes('slate') ? 'slate' :
       name.includes('Iron') ? 'iron' : name.includes('oak') ? 'oak' : null;
@@ -197,4 +198,76 @@ function dressLeadedGlass(mesh: Mesh, material: MeshStandardMaterial) {
   mesh.renderOrder = 3;
   mesh.castShadow = false;
   mesh.userData.noShadow = true;
+}
+
+/** Fine horizontal sheet lines for the page edges: one thin line per leaf, cream tones varying slightly. */
+function pageEdges() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 16; canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  let seed = 3;
+  const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let y = 0; y < 256; y += 2) {
+    const shade = 150 + random() * 55;
+    ctx.fillStyle = `rgb(${shade}, ${shade * .9 | 0}, ${shade * .72 | 0})`;
+    ctx.fillRect(0, y, 16, 1);
+    ctx.fillStyle = `rgb(${shade * .55 | 0}, ${shade * .48 | 0}, ${shade * .38 | 0})`;
+    ctx.fillRect(0, y + 1, 16, 1);
+  }
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  texture.wrapS = texture.wrapT = RepeatWrapping;
+  return texture;
+}
+
+/** The grimoire: the generated two-page spread across both page tops, sheet lines on the edges. */
+function dressTomePages(mesh: Mesh, material: MeshStandardMaterial, loader: TextureLoader) {
+  const geometry = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
+  geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox!;
+  const positions = geometry.getAttribute('position');
+  const uv = new Float32Array(positions.count * 2);
+  const a = new Vector3(), b = new Vector3(), c = new Vector3();
+  const tops: number[] = [], edges: number[] = [];
+  for (let i = 0; i < positions.count; i += 3) {
+    a.fromBufferAttribute(positions, i); b.fromBufferAttribute(positions, i + 1); c.fromBufferAttribute(positions, i + 2);
+    const n = b.sub(a).cross(c.sub(a)).normalize();
+    const top = Math.abs(n.y) > .7;
+    (top ? tops : edges).push(i, i + 1, i + 2);
+    for (let j = i; j < i + 3; j++) {
+      const x = positions.getX(j), y = positions.getY(j), z = positions.getZ(j);
+      if (top) {
+        // Left to right across the spread; the bottom of the image faces the reader (+z).
+        uv[j * 2] = (x - min.x) / (max.x - min.x);
+        uv[j * 2 + 1] = (max.z - z) / (max.z - min.z);
+      } else {
+        // Edges: run along the face horizontally; the 128 sheet lines stack up the block's height.
+        uv[j * 2] = (Math.abs(n.x) > Math.abs(n.z) ? z : x) * 4;
+        uv[j * 2 + 1] = (y - min.y) / (max.y - min.y);
+      }
+    }
+  }
+  geometry.setAttribute('uv', new BufferAttribute(uv, 2));
+  geometry.setIndex([...tops, ...edges]);
+  geometry.clearGroups();
+  geometry.addGroup(0, tops.length, 0);
+  geometry.addGroup(tops.length, edges.length, 1);
+  mesh.geometry = geometry;
+
+  const pages = loader.load(import.meta.env.BASE_URL + 'textures/tome-pages.jpg');
+  pages.colorSpace = SRGBColorSpace;
+  material.map = pages;
+  material.color.set('#8c7a5e');   // dark enough that candlelight two hand-spans away does not blow it out
+  material.roughness = .9;
+  material.envMapIntensity = .1;
+  // The faintest unnatural glow from the pages themselves: noticed, not seen.
+  material.emissiveMap = pages;
+  material.emissive.set('#5e7a62');
+  material.emissiveIntensity = .05;
+  const edgeMaterial = material.clone();
+  edgeMaterial.map = pageEdges();
+  edgeMaterial.emissiveMap = null;
+  edgeMaterial.emissiveIntensity = 0;
+  edgeMaterial.color.set('#9a8a70');
+  mesh.material = [material, edgeMaterial];
 }

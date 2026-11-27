@@ -64,7 +64,8 @@ cloth = material('Faded crimson', (.20, .045, .038))
 oak = material('Gate oak', (.09, .06, .045))
 moon_glass = material('Moon glass', (.26, .2, .7), emission=.9)
 rose_inner = material('Rose glass inner', (.85, .16, .07), emission=2.2)
-tome = material('Tome glow', (.16, .32, .25), emission=.22)
+tome_page = material('Tome page', (.72, .64, .5))
+tome_leather = material('Tome leather', (.09, .035, .03))
 wax = material('Candle wax', (.62, .56, .46))
 lantern = material('Lantern glow', (1, .42, .12), emission=6)
 rose = material('Rose glass', (.85, .16, .07), emission=2.2)
@@ -454,9 +455,17 @@ cylinder('Inner rose ring',(0,18.2,HALL_Z1-.06),3.9,.2,trim,hall,sides=48).rotat
 box('Dais step',(0,.09,-42.6),(9,.18,7.6),trim,hall,solid=True)
 box('Dais top',(0,.27,-43.4),(7,.18,6),trim,hall,solid=True)
 box('Lectern pedestal',(0,.86,-43.8),(.7,1.0,.55),trim,hall,solid=True)
-strut('Lectern desk',(0,1.36),(0,1.62),-43.8,.12,.9,dark)
 box('Lectern desk top',(0,1.5,-43.75),(1.2,.1,.8),dark)
-box('Tome',(0,1.6,-43.72),(.62,.1,.44),tome)
+# An open grimoire: leather cover, two thick page blocks rising from the spine, a ribbon bookmark.
+# The page spread texture (public/textures/tome-pages.jpg) is mapped at runtime across both blocks.
+box('Tome cover',(0,1.565,-43.72),(.8,.03,.54),tome_leather)
+for side in [-1,1]:
+    block = box('Tome pages',(side*.195,1.608,-43.72),(.37,.06,.5),tome_page)
+    block.rotation_euler.y = side*.07    # each half lifts toward its fore-edge, dipping at the gutter
+    box('Tome board edge',(side*.4,1.575,-43.72),(.02,.05,.54),tome_leather)
+spine = cylinder('Tome spine',(0,1.56,-43.72),.035,.54,tome_leather,props,sides=8)
+spine.rotation_euler.x = math.pi/2
+box('Tome ribbon',(.06,1.5,-43.455),(.028,.2,.006),cloth)
 marker('Lectern',(0,1.3,-43.6))
 candle_spots = [(-1.3,.36,-42.4,.5),(1.4,.36,-42.6,.42),(-.9,.36,-44.6,.34),(1.1,.36,-44.4,.55),(-2.8,.36,-41.2,.3),(2.6,.36,-41.5,.38),
                 (-.45,1.55,-43.45,.14),(.5,1.55,-43.5,.12)]

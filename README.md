@@ -192,7 +192,9 @@ Material names are part of the contract too. `src/surfaces.ts` picks textures by
 | `Basalt range` | Mountain ranges (triplanar with their own haze, no shadows) |
 | `Distant candlelight` | Windows |
 | `Rose glass`, `Rose glass inner` | Rose windows (stained-glass texture, flickering) |
-| `Moon glass`, `Tome glow`, `Candle wax` | Keep their Blender colours and emission |
+| `Moon glass` | Leaded quarry glass (generated lattice, see-through) |
+| `Tome page` | The open grimoire spread (`tome-pages.jpg`, generated) |
+| `Tome leather`, `Candle wax` | Keep their Blender colours |
 
 Use meters in Blender. The export converts Blender Z-up to three.js Y-up, and the playable floor sits at Blender Z = 0. When changing walkable structures, update their **collision proxies as well as their visible geometry**; visual meshes do not become collidable on their own.
 

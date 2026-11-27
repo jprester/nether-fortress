@@ -17,7 +17,8 @@ export function createGate(doors: THREE.Object3D, surface: (mesh: THREE.Mesh) =>
   group.add(pivots.left, pivots.right);
   const seal: THREE.Mesh[] = [];
   const meshes: THREE.Mesh[] = [];
-  doors.traverse((object) => { if (object instanceof THREE.Mesh) meshes.push(object); });
+  // Only the gate's own parts; other leaves (scriptorium doors, seals) belong to the game state.
+  doors.traverse((object) => { if (object instanceof THREE.Mesh && ['left', 'right', 'seal'].includes(object.userData.door_leaf)) meshes.push(object); });
   for (const mesh of meshes) {
     surface(mesh);
     mesh.castShadow = mesh.receiveShadow = true;

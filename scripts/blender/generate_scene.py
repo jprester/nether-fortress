@@ -2,6 +2,7 @@
 
 Regeneration replaces scenes/nether-fortress.blend. Use scene:export for hand edits.
 """
+import json
 import math
 import random
 import sys
@@ -13,340 +14,11 @@ import bmesh
 sys.path.insert(0, str(Path(__file__).parent))
 from export_scene import arguments, export
 
-rng = random.Random(1049)
+from kit import *     # noqa: F401,F403  collections, materials, the gothic vocabulary
+from layout import *  # noqa: F401,F403
+import scriptorium
+
 root = Path(arguments().project_root)
-bpy.ops.object.select_all(action='SELECT')
-bpy.ops.object.delete(use_global=False)
-for collection in list(bpy.data.collections):
-    bpy.data.collections.remove(collection)
-
-
-def collection(name, parent=None):
-    c = bpy.data.collections.new(name)
-    (parent.children if parent else bpy.context.scene.collection.children).link(c)
-    return c
-
-
-visuals = collection('Visuals')
-bridge = collection('Bridge', visuals)
-castle = collection('Fortress', visuals)
-terrain = collection('Terrain', visuals)
-passage = collection('Passage', visuals)
-props = collection('Details', visuals)
-collision = collection('Collision')
-doors = collection('Doors')  # moving parts, exported separately to doors.glb
-markers = collection('Markers')
-
-
-def material(name, color, metallic=0, emission=0):
-    m = bpy.data.materials.new(name)
-    m.diffuse_color = (*color, 1)
-    m.use_nodes = True
-    bsdf = m.node_tree.nodes.get('Principled BSDF')
-    bsdf.inputs['Base Color'].default_value = (*color, 1)
-    bsdf.inputs['Roughness'].default_value = .9
-    bsdf.inputs['Metallic'].default_value = metallic
-    if emission:
-        bsdf.inputs['Emission Color'].default_value = (*color, 1)
-        bsdf.inputs['Emission Strength'].default_value = emission
-    return m
-
-
-stone = [material(f'Stone_{i}', (.18+i*.018, .205+i*.017, .225+i*.017)) for i in range(4)]
-trim = material('Pale worn edges', (.32, .35, .36))
-dark = material('Iron and recesses', (.045, .055, .067), .35)
-rock = material('Basalt', (.095, .12, .145))
-range_rock = material('Basalt range', (.08, .09, .11))
-roof = material('Spire slate', (.075, .11, .14), .15)
-gold = material('Ember', (1, .32, .055), emission=3)
-window = material('Distant candlelight', (1, .49, .16), emission=1.8)                 # two lights + trefoil
-window_single = material('Distant candlelight single', (1, .49, .16), emission=1.8)   # one tall lancet
-window_triple = material('Distant candlelight triple', (1, .49, .16), emission=1.8)   # three lights + oculus
-lantern_window = material('Lantern candlelight', (1, .49, .16), emission=1.8)         # belfry: always lit
-# Fixed lighting for the gate front: both towers one candle each, the gable a little brighter.
-gate_window = material('Distant candlelight triple dim', (1, .49, .16), emission=1.8)
-gable_window = material('Distant candlelight low', (1, .49, .16), emission=1.8)
-# Height / width of each design; the runtime atlas draws each at exactly this ratio (no stretching).
-WINDOW_RATIO = {'single': 3.6, 'pair': 2.5, 'triple': 1.9}
-WINDOW_MAT = {'single': window_single, 'pair': window, 'triple': window_triple}
-cloth = material('Faded crimson', (.20, .045, .038))
-oak = material('Gate oak', (.09, .06, .045))
-moon_glass = material('Moon glass', (.26, .2, .7), emission=.9)
-rose_inner = material('Rose glass inner', (.85, .16, .07), emission=2.2)
-tome_page = material('Tome page', (.72, .64, .5))
-tome_leather = material('Tome leather', (.09, .035, .03))
-wax = material('Candle wax', (.62, .56, .46))
-lantern = material('Lantern glow', (.9, .4, .14), emission=1.3)
-rose = material('Rose glass', (.85, .16, .07), emission=2.2)
-collision_mat = material('Collision proxy', (.2, .8, .4))
-
-
-def xyz(p):
-    return (p[0], -p[2], p[1])
-
-
-def mesh(name, vertices, faces, mat, group):
-    center = tuple(sum(v[axis] for v in vertices)/len(vertices) for axis in range(3))
-    data = bpy.data.meshes.new(name)
-    data.from_pydata([xyz(tuple(v[axis]-center[axis] for axis in range(3))) for v in vertices], [], faces)
-    data.update()
-    bm = bmesh.new()
-    bm.from_mesh(data)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bm.to_mesh(data)
-    bm.free()
-    obj = bpy.data.objects.new(name, data)
-    group.objects.link(obj)
-    obj.location = xyz(center)
-    obj.data.materials.append(mat)
-    return obj
-
-
-def box(name, center, size, mat=None, group=None, solid=False):
-    x, y, z = center
-    a, b, c = [s/2 for s in size]
-    points = [(x+dx*a, y+dy*b, z+dz*c) for dx, dy, dz in
-              [(-1,-1,-1),(1,-1,-1),(1,1,-1),(-1,1,-1),
-               (-1,-1,1),(1,-1,1),(1,1,1),(-1,1,1)]]
-    faces = [(0,3,2,1),(4,5,6,7),(0,1,5,4),(3,7,6,2),(0,4,7,3),(1,2,6,5)]
-    obj = mesh(name, points, faces, mat or rng.choice(stone), group or castle)
-    if solid:
-        box('COL_' + name, center, size, collision_mat, collision)
-    return obj
-
-
-def cylinder(name, center, radius, height, mat, group, top=None, sides=8, phase=0):
-    x, y, z = center
-    top = radius if top is None else top
-    vertices = [(x+math.cos(a*math.tau/sides+phase)*r, y+h, z+math.sin(a*math.tau/sides+phase)*r)
-                for h, r in [(-height/2, radius), (height/2, top)] for a in range(sides)]
-    faces = [tuple(range(sides-1,-1,-1)), tuple(range(sides,sides*2))]
-    faces += [(i, (i+1)%sides, (i+1)%sides+sides, i+sides) for i in range(sides)]
-    return mesh(name, vertices, faces, mat, group)
-
-
-def marker(name, pos):
-    obj = bpy.data.objects.new(name, None)
-    markers.objects.link(obj)
-    obj.location = xyz(pos)
-    obj.empty_display_type = 'PLAIN_AXES'
-    obj.empty_display_size = .7
-    return obj
-
-
-def arch(name, x, floor, z, width, rise, depth, group):
-    # Segmented pointed arch; the gap remains open from either direction.
-    half = width/2
-    spring = floor+rise*.54
-    for side in [-1, 1]:
-        box(name+' jamb', (x+side*(half+.45), floor+rise*.27, z), (.9,rise*.54,depth), trim, group)
-    for i in range(12):
-        t0, t1 = i/12, (i+1)/12
-        def point(t, outer):
-            px = (t*2-1)*half
-            py = spring+(1-abs(t*2-1))**.7*(rise*.46)
-            return (x+px*(1.17 if outer else 1), py+(.65 if outer else 0))
-        a,b,c,d = point(t0,False),point(t1,False),point(t1,True),point(t0,True)
-        vertices = [(p[0],p[1],z+dz) for dz in [-depth/2,depth/2] for p in [a,b,c,d]]
-        mesh(name+' voussoir',vertices,[(0,1,2,3),(4,7,6,5),(0,4,5,1),(1,5,6,2),(2,6,7,3),(3,7,4,0)],trim,group)
-
-
-def tower(name, x, z, base, height, radius=4, pointed=True):
-    cylinder(name, (x,base+height/2,z),radius,height,rng.choice(stone),castle)
-    for y in [base+1,base+height*.42,base+height*.78,base+height-.5]:
-        cylinder(name+' cornice',(x,y,z),radius+.27,.45,trim,castle)
-    if pointed:
-        cylinder(name+' roof',(x,base+height+radius*1.5,z),radius+.6,radius*3,roof,castle,top=.05)
-        cylinder(name+' pinnacle',(x,base+height+radius*3+.7,z),.16,1.7,dark,castle,top=.01)
-    else:
-        for a in range(8):
-            angle = a*math.tau/8
-            box(name+' merlon',(x+math.cos(angle)*radius,base+height+.6,z+math.sin(angle)*radius),(1.1,1.7,1.1),trim)
-    for y in range(int(base+5),int(base+height-2),6):
-        for side in [-1,1]:
-            box(name+' window',(x+side*radius*.35,y,z+radius*.94),(.42,1.45,.09),window_single)
-
-
-def cliff(name,x,z,base,radius,height):
-    sides=9
-    points=[]
-    for level,r in [(base,radius*.7),(base+height*.4,radius),(base+height,radius*.68)]:
-        for i in range(sides):
-            a=i*math.tau/sides
-            scale=rng.uniform(.8,1.2)
-            points.append((x+math.cos(a)*r*scale,level+rng.uniform(-1.8,1.8),z+math.sin(a)*r*scale))
-    faces=[tuple(range(sides-1,-1,-1)),tuple(range(sides*2,sides*3))]
-    faces += [(j*sides+i,j*sides+(i+1)%sides,(j+1)*sides+(i+1)%sides,(j+1)*sides+i) for j in range(2) for i in range(sides)]
-    mesh(name,points,faces,rock,terrain)
-
-
-def torch(x,z,y=2.3,mount='surface',floor=0.,wall_x=None):
-    """Iron fire bowl with a visible support: 'stand' (pole from floor), 'wall' (sconce) or 'surface'."""
-    cylinder('Iron brazier',(x,y-.25,z),.2,.5,dark,props,top=.42)
-    cylinder('Brazier rim',(x,y,z),.44,.07,dark,props)
-    cylinder('Living ember',(x,y+.06,z),.3,.35,gold,props,top=.05,sides=6)
-    bottom=y-.5
-    if mount=='stand':
-        # Solid, so the player cannot walk into the bowl (the camera inside it blacks out the screen).
-        box('COL_Brazier stand',(x,floor+1.6,z),(.9,3.2,.9),collision_mat,collision)
-        cylinder('Brazier pole',(x,(floor+bottom)/2,z),.06,bottom-floor,dark,props)
-        cylinder('Brazier collar',(x,bottom-.05,z),.12,.14,dark,props)
-        cylinder('Brazier foot',(x,floor+.12,z),.38,.24,trim,props,top=.22)
-    elif mount=='wall':
-        side=1 if wall_x>x else -1
-        box('Sconce arm',((x+wall_x)/2,bottom+.05,z),(abs(wall_x-x)+.1,.1,.1),dark,props)
-        strut('Sconce brace',(wall_x,bottom-.75),(x+side*.08,bottom),z,.08,.08,dark)
-        box('Sconce plate',(wall_x-side*.03,bottom-.3,z),(.06,1.1,.35),dark,props)
-    else:
-        cylinder('Brazier stem',(x,(floor+bottom)/2,z),.1,max(.05,bottom-floor),dark,props,top=.16)
-    marker(f'Torch_{len([o for o in markers.objects if o.name.startswith("Torch_")]):02d}',(x,y+.25,z))
-
-
-# --- Gothic vocabulary -------------------------------------------------------
-def needle(name, x, y, z, r, h, mat=None, sides=8):
-    """Slender spire whose base sits at y."""
-    cylinder(name, (x, y+h/2, z), r, h, mat or roof, castle, top=.02, sides=sides, phase=math.pi/sides)
-    cylinder(name+' finial', (x, y+h+.55, z), .06, 1.1, dark, castle, top=.004, sides=4)
-
-
-def pinnacle(name, x, y, z, s=.7, h=3.5):
-    box(name, (x, y+s*.8, z), (s, s*1.6, s), trim)
-    needle(name+' needle', x, y+s*1.6, z, s*.62, h, trim, sides=4)
-
-
-def prism(name, x, y0, z, width, height, depth, mat, open_bottom=False):
-    """Gable / roof: a triangle in the x-y plane, extruded along z.
-
-    open_bottom leaves out the base face, for roofs over rooms the player can stand in.
-    """
-    w, d = width/2, depth/2
-    v = [(x-w, y0, z+d), (x+w, y0, z+d), (x, y0+height, z+d),
-         (x-w, y0, z-d), (x+w, y0, z-d), (x, y0+height, z-d)]
-    faces = [(0, 1, 2), (5, 4, 3), (1, 4, 5, 2), (2, 5, 3, 0)] + ([] if open_bottom else [(0, 3, 4, 1)])
-    return mesh(name, v, faces, mat, castle)
-
-
-def strut(name, a, b, z, thickness, depth, mat=None):
-    """Beam between two x-y points at fixed z (flying buttresses)."""
-    dx, dy = b[0]-a[0], b[1]-a[1]
-    length = math.hypot(dx, dy)
-    nx, ny = -dy/length*thickness/2, dx/length*thickness/2
-    quad = [(a[0]-nx, a[1]-ny), (b[0]-nx, b[1]-ny), (b[0]+nx, b[1]+ny), (a[0]+nx, a[1]+ny)]
-    v = [(px, py, z+dz) for dz in [-depth/2, depth/2] for px, py in quad]
-    return mesh(name, v, [(0, 1, 2, 3), (4, 7, 6, 5), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)], mat or trim, castle)
-
-
-def gothic_window(name, x, y, z, w, style='pair', mat=None):
-    """A +z facing gothic window on a wall face at z: glass (texture atlas at runtime) recessed behind a
-    stone surround that stands proud of the wall: jambs, a pointed arch head, a sill and real mullions.
-
-    The arch rises .62*w above the springing, matching the runtime texture. Faces are offset so none
-    shares a plane with its neighbours (no z-fighting).
-    """
-    h = w*WINDOW_RATIO[style]
-    rise = .62*w
-    spring = y+h-rise
-    box(name, (x, y+h/2, z+.04), (w, h, .04), mat or WINDOW_MAT[style])
-    d, t = .34, .2                                   # surround depth and stone thickness
-    for side in [-1, 1]:
-        jx = x+side*(w/2+t/2-.03)
-        box(name+' jamb', (jx, (y+spring)/2, z+d/2), (t, spring-y, d), trim)
-        # Pointed head in two segments per side, following the texture's curve.
-        p0 = (jx, spring-.02)
-        p1 = (x+side*(w*.36+t/2), y+h-rise*.3)
-        p2 = (x, y+h+t*.55)
-        strut(name+' arch', p0, p1, z+d/2+.003, t, d)
-        strut(name+' arch', (p1[0]+side*.02, p1[1]-.03), p2, z+d/2-.003, t, d)
-    box(name+' sill', (x, y-.09, z+.21), (w+t*2+.16, .2, .42), trim)
-    lights = {'single': [], 'pair': [0], 'triple': [-1/6, 1/6]}[style]
-    for f in lights:
-        box(name+' mullion', (x+f*w, (y+spring)/2-.05, z+.1), (.09, spring-y-.1, .14), trim)
-
-
-def lancets(name, x0, x1, y0, y1, z, step_x=2.2, step_y=7, w=1.0, h=2.5, style='pair'):
-    """Rows of tall lancet windows on a +z facing wall."""
-    cols = max(1, int((x1-x0)/step_x))
-    for i in range(cols):
-        x = x0+(i+.5)*(x1-x0)/cols
-        y = y0
-        while y+h < y1:
-            if w >= .8:
-                gothic_window(name, x, y, z-.05, w, style)
-            else:
-                box(name, (x, y+h/2, z), (w, h, .1), window_single)   # arrow slits and tracery stay plain
-            y += step_y
-
-
-def battlements(name, a0, a1, y, at, depth=.8, along_z=False, spacing=1.7):
-    """Merlons from a0 to a1 along x (wall at z=at), or along z (wall at x=at)."""
-    n = max(2, int(abs(a1-a0)/spacing))
-    for i in range(n+1):
-        t = a0+(a1-a0)*i/n
-        if along_z:
-            box(name, (at, y+.55, t), (depth, 1.1, .9), trim)
-        else:
-            box(name, (t, y+.55, at), (.9, 1.1, depth), trim)
-
-
-def gothic_tower(name, x, z, base, height, w, spire=None, window_from=None, lantern_top=False, pinnacles=True, style=None, window_mat=None):
-    """Square shaft with stepped corner buttresses, string courses, pinnacles and a needle spire."""
-    mat = rng.choice(stone)
-    top = base+height
-    box(name, (x, base+height/2, z), (w, height, w), mat)
-    for sx in [-1, 1]:
-        for sz in [-1, 1]:
-            bx, bz = x+sx*w/2, z+sz*w/2
-            for frac, s in [(.42, w*.26), (.74, w*.2), (1., w*.15)]:
-                h = height*frac+(1.4 if frac == 1. else 0)
-                box(name+' buttress', (bx, base+h/2, bz), (s, h, s), trim)
-            if pinnacles:
-                pinnacle(name+' pinnacle', bx, top+1.4, bz, w*.15, w*.75)
-    for frac in [.42, .74]:
-        box(name+' course', (x, base+height*frac, z), (w+.45, .35, w+.45), trim)
-    box(name+' cornice', (x, top+.2, z), (w+.7, .5, w+.7), trim)
-    for side in [-1, 1]:
-        battlements(name+' merlon', x-w/2+.3, x+w/2-.3, top+.45, z+side*(w/2+.1), .35, spacing=1.2)
-    start = base+4 if window_from is None else window_from
-    # Each tower keeps one design; wide towers can carry the big three-light window.
-    # Chosen by name, so mirrored pairs (built side by side) always match. The shared rng is still
-    # drawn from once, so everything generated after this keeps its shape.
-    options = ['single', 'pair', 'pair'] + (['triple', 'triple'] if w >= 6 else [])
-    rng.choice(options)
-    style = style or random.Random(name).choice(options)
-    ww = {'single': min(1.0, w*.2), 'pair': min(1.5, max(1.1, w*.22)), 'triple': min(2.2, w*.28)}[style]
-    wh = ww*WINDOW_RATIO[style]
-    for y in range(int(start), int(top-wh-2.5), 8):
-        gothic_window(name+' lancet', x, y, z+w/2, ww, style, window_mat)
-    drum_top = top+.45
-    if lantern_top:
-        # Open belfry glowing from within, like a beacon above the abyss.
-        lw = w*.7
-        # A dark stone room in the belfry, lit from within through two tall traceried windows.
-        core = lw*.8
-        box(name+' lantern room', (x, top+3, z), (core, 5.2, core), mat)
-        gothic_window(name+' lantern window', x, top+.75, z+core/2, 1.45, 'pair', lantern_window)
-        for sx in [-1, 1]:
-            for sz in [-1, 1]:
-                box(name+' lantern post', (x+sx*lw/2, top+3, z+sz*lw/2), (.45, 5.6, .45), trim)
-        box(name+' lantern cap', (x, top+6, z), (lw+.6, .6, lw+.6), trim)
-        drum_top = top+6.3
-    elif spire:
-        cylinder(name+' drum', (x, top+1.6, z), w*.4, 3.2, mat, castle, sides=8, phase=math.pi/8)
-        drum_top = top+3.2
-    if spire:
-        needle(name+' spire', x, drum_top, z, w*.43, spire)
-
-
-def gothic_window_wall(name, x, z, base, width, height, depth):
-    """Hall block with a steep slate roof, eaves pinnacles and lancet rows."""
-    box(name, (x, base+height/2, z), (width, height, depth))
-    prism(name+' roof', x, base+height, z, width+.8, width*.85, depth+.6, roof)
-    lancets(name+' window', x-width/2+.8, x+width/2-.8, base+3, base+height-2, z+depth/2+.04, 2.4, 6.5)
-    for sx in [-1, 1]:
-        for k in range(int(depth/5)+1):
-            pz = z-depth/2+k*depth/max(1, int(depth/5))
-            pinnacle(name+' eave pinnacle', x+sx*(width/2+.2), base+height, pz, .55, 2.8)
-
 
 # Traversal: all walking surfaces at y=0, with separate, simple solid proxies.
 box('Passage floor',(0,-.6,98),(8,1.2,30),group=passage,solid=True)
@@ -364,12 +36,15 @@ cliff('Starting outcrop',0,104,-65,23,64)
 box('Bridge deck proxy',(0,-.5,45),(7.2,1,80),collision_mat,collision)
 for index in range(20):
     z=83-index*4
-    box('Bridge module',(0,-.66,z),(7.98,1.3,3.96),group=bridge)
+    # Segments overlap so no sky shows through the joints; alternate ones are a few millimetres
+    # larger, so overlapping faces never share a plane (no z-fighting).
+    k=index%2
+    box('Bridge module',(0,-.66+k*.003,z),(7.98+k*.01,1.3+k*.006,4.03),group=bridge)
     for lane in range(4):
         box('Deck paving',(-2.7+lane*1.8,-.025,z+rng.uniform(-.04,.04)),(1.76,.10,3.88),group=bridge)
     for side in [-1,1]:
-        box('Parapet',(side*3.95,.75,z),(.65,1.5,3.96),group=bridge)
-        box('Parapet cap',(side*3.95,1.55,z),(.85,.2,3.92),trim,bridge)
+        box('Parapet',(side*3.95,.75+k*.004,z),(.65+k*.012,1.5+k*.008,4.03),group=bridge)
+        box('Parapet cap',(side*3.95,1.55+k*.004,z),(.85+k*.014,.2+k*.008,3.99+k*.014),trim,bridge)
         if index%3==0:
             box('Bridge pier',(side*3.95,1.1,z),(.95,2.2,1),trim,bridge)
             torch(side*3.95,z,2.75,floor=2.2)
@@ -418,13 +93,6 @@ for side in [-1,1]:
     pinnacle('Gable pinnacle',side*6.2,15.8,-23.2,.9,6.5)
 needle('Gable finial',0,24.8,-23.3,.35,3.5,trim,4)
 battlements('Gate walk merlon',-6,6,15.8,-29.4,.6)
-def to_leaf(obj, leaf):
-    """Move a part into the Doors collection, tagged with the leaf it swings with."""
-    for c in list(obj.users_collection):
-        c.objects.unlink(obj)
-    doors.objects.link(obj)
-    obj['door_leaf'] = leaf
-    return obj
 
 
 # Two oak leaves hinged at the jambs (x = +-3.75); they swing inward when the seal breaks.
@@ -450,13 +118,6 @@ to_leaf(seal, 'seal')
 marker('GateSeal',(0,1.5,-23))
 
 # --- The Hall of Arrival: a vaulted antechamber behind the gate -----------------
-HALL_X, HALL_Z0, HALL_Z1, WALL_TOP = 8.4, -23.3, -43.4, 14
-RIBS = [-31, -37, -42.6]
-WINDOWS = [-34, -39.8]            # lancet bays; on the east wall the first one holds the stair doorway
-DOOR_Z, DOOR_W, DOOR_H = -34, 2.2, 4.4   # the open, torchlit doorway to the hidden stair
-DAIS = 3                          # the dais group sits 3 m nearer the gate than its first layout
-COURT_Y, COURT_X, COURT_Z0, COURT_Z1 = 7, 16, HALL_Z1-1.2, -56   # inner court on the keep terrace
-STAIR_X0, STAIR_X1, STAIR_Z0, STAIR_Z1 = HALL_X+1.2, HALL_X+4, -35, -46.6
 bpy.context.scene['interiors'] = [
     -HALL_X, HALL_X, HALL_Z1, -23.6, 5,                      # hall: x min/max, z min/max, fade (three.js)
     STAIR_X0, STAIR_X1, STAIR_Z1, -32.4, -1.8,               # hidden stair corridor (open at its top, zMin)
@@ -472,8 +133,8 @@ for side in [-1,1]:
     if side < 0:
         # Collision stays one solid slab, inset to clear the wall shafts, rib jambs and capitals
         # (they stand 0.55 m proud of the wall); the visible west wall has real openings for the lancets.
-        box('COL_Hall wall west',(col_x,WALL_TOP/2,(wall_z0+wall_z1)/2),(col_w,WALL_TOP,wall_z0-wall_z1),collision_mat,collision)
-        box('Hall wall low',(wall_x,2.5,(wall_z0+wall_z1)/2),(1.2,5,wall_z0-wall_z1),group=hall)
+        # The low wall holds the barred door to the scriptorium's undercroft.
+        scriptorium.hall_west_wall(wall_x, col_x, col_w, wall_z0, wall_z1)
         box('Hall wall high',(wall_x,13,(wall_z0+wall_z1)/2),(1.2,2,wall_z0-wall_z1),group=hall)
         edges = [wall_z0] + [e for z in WINDOWS for e in (z+.9, z-.9)] + [wall_z1]
         for a, b in zip(edges[::2], edges[1::2]):
@@ -550,6 +211,7 @@ spine = cylinder('Tome spine',(0,1.56,-43.72+DAIS),.035,.54,tome_leather,props,s
 spine.rotation_euler.x = math.pi/2
 box('Tome ribbon',(.06,1.5,-43.455+DAIS),(.028,.2,.006),cloth)
 marker('Lectern',(0,1.3,-43.6+DAIS))
+interactable('tome','read',(0,1.3,-43.6+DAIS),reach=2.6)
 candle_spots = [(-1.3,.36,-42.4,.5),(1.4,.36,-42.6,.42),(-.9,.36,-44.6,.34),(1.1,.36,-44.4,.55),(-2.8,.36,-41.2,.3),(2.6,.36,-41.5,.38),
                 (-.45,1.55,-43.45,.14),(.5,1.55,-43.5,.12)]
 for x, base, z, h in candle_spots:
@@ -567,13 +229,6 @@ for side in [-1,1]:
     torch(side*6.4,-36.6,2.4,'stand')
 
 
-def slab_yz(name, x0, x1, a, b, thickness, mat, group=None):
-    """Sloped slab spanning x0..x1, running from (z, y) point a to b (stair ceilings and ramps)."""
-    (za, ya), (zb, yb) = a, b
-    v = [(x, ya, za) for x in (x0, x1)] + [(x, yb, zb) for x in (x0, x1)]
-    v += [(x, y + thickness, z) for (x, y, z) in v]
-    faces = [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)]
-    return mesh(name, v, faces, mat, group or castle)
 
 
 # --- The hidden stair: from the hall's east doorway up to the inner court -----------
@@ -603,13 +258,17 @@ for x0, x1 in [(-COURT_X, STAIR_X0), (STAIR_X1, COURT_X)]:
 # Walls of the court (collision proxies sit inside the decoration, see README).
 box('COL_Court keep side',(0,COURT_Y+8,COURT_Z1+1.2),(COURT_X*2,16,2.4),collision_mat,collision)
 for side in [-1,1]:
-    box('COL_Court ward side',(side*(COURT_X+.8),COURT_Y+8,court_mid),(2.4,16,COURT_Z0-COURT_Z1),collision_mat,collision)
+    if side < 0:
+        scriptorium.court_wall_collider()   # with the gap for the scriptorium door
+    else:
+        box('COL_Court ward side',(side*(COURT_X+.8),COURT_Y+8,court_mid),(2.4,16,COURT_Z0-COURT_Z1),collision_mat,collision)
 box('COL_Court front arcade',((-COURT_X+STAIR_X0)/2,COURT_Y+3,COURT_Z0-.9),(COURT_X+STAIR_X0,6,1.8),collision_mat,collision)
 box('COL_Court front corner',((STAIR_X1+COURT_X)/2,COURT_Y+3,COURT_Z0-.6),(COURT_X-STAIR_X1,6,1.2),collision_mat,collision)
 # Blind cloister arcade on the hall's back wall, facing the court.
 for x in [-12.5,-7.5,-2.5,2.5]:
     arch('Court arcade',x,COURT_Y,COURT_Z0-.35,3.6,7.5,.7,castle)
-box('Court arcade recess',(-5,COURT_Y+3.6,COURT_Z0-.05),(21,7.2,.1),dark)
+# Blind arcade: the bays are backed with set-back masonry, so they read as carved arches, not doorways.
+box('Court arcade recess',(-5,COURT_Y+3.6,COURT_Z0-.05),(21,7.2,.1),stone[1])
 box('Court front corner wall',((STAIR_X1+1.2+COURT_X)/2,COURT_Y+6,COURT_Z0-.6),(COURT_X-STAIR_X1-1.2,12,1.2))
 box('Court front corner wall top',(STAIR_X1+.6,COURT_Y+8.5,COURT_Z0-.6),(1.2,7,1.18))   # above the stair wall (ends at 12 m)
 # The well at the heart of the court.
@@ -649,6 +308,7 @@ box('Keep door seam',(0,COURT_Y+6.6,door_z+.24),(.1,13.2,.06),dark)
 for dx in [-.5,.5]:
     cylinder('Keep door ring',(dx,COURT_Y+4.2,door_z+.33),.28,.06,dark,props,sides=12).rotation_euler.x=math.pi/2
 marker('KeepDoor',(0,COURT_Y+1.5,door_z))
+interactable('keep','keep',(0,COURT_Y+1.5,door_z),reach=4.2)
 for side in [-1,1]:
     torch(side*5.6,COURT_Z1+3.6,COURT_Y+2.3,'stand',floor=COURT_Y)
     # Braziers before the cloister arcade light the court's near side.
@@ -658,17 +318,20 @@ cliff('Fortress bedrock',0,-52,-80,49,78)
 for side in [-1,1]:
     cliff('Cliff shoulder',side*28,-24,-68,18,64)
     # Lower curtain with square flanking towers.
-    box('Curtain foundation',(side*25,-22,-41),(15.6,44,23.6))
+    box('Curtain foundation',(side*25,-22.03,-41),(15.6,44,23.6))   # top 3 cm under the undercroft floor
     for z in [-30,-41,-52]:
         strut('Foundation buttress',(side*33.5,-40),(side*33.5,0),z,2.6,2.2)
-    box('Lower curtain wall',(side*25,8,-41),(16,16,24))
-    box('Lower coping',(side*25,16,-41),(17,.8,25),trim)
+    if side < 0:
+        scriptorium.curtain()               # split around the undercroft and the scriptorium above it
+    else:
+        box('Lower curtain wall',(side*25,8,-41),(16,16,24))
+        box('Lower coping',(side*25,16,-41),(17,.8,25),trim)
     battlements('Curtain merlon',side*17,side*33,16.4,-28.9,.8)
     lancets('Curtain arrow slit',side*18 if side<0 else side*32,side*32 if side<0 else side*18,6,15,-28.95,3.2,5,.35,1.8)
     for i,z in enumerate([-30,-40,-50]):
         gothic_tower('Flanking tower',side*(31+i*1.5),z,12,15+i*5,4.4,spire=10+i*4)
     # Inner ward halls stepping up toward the keep.
-    gothic_window_wall('Inner ward hall',side*(COURT_X+6),-48,7,12,23,14)
+    gothic_window_wall('Inner ward hall',side*(COURT_X+6),-48,7,12,23,14,body=scriptorium.shell if side < 0 else None)
     gothic_tower('Ward spire',side*24,-58,18,30,5.2,spire=22)
     gothic_tower('Lesser spire',side*36,-68,8,34,4.2,spire=18)
     gothic_tower('High rear spire',side*9,-86,30,40,4.5,spire=24)
@@ -821,7 +484,12 @@ mountain_ring('Middle range', 205, 380, .45, -95, 235, 3.1, 520, 30)
 mountain_ring('Far range', 400, 530, .5, -60, 330, 7.7, 400, 20)
 
 
+# --- The Scriptorium (west ward hall), its undercroft and the way back to the hall ------
+scriptorium.build()
+
 marker('PlayerSpawn',(0,0,103))
+bpy.context.scene['interactables'] = json.dumps(INTERACTABLES)
+bpy.context.scene['areas'] = json.dumps(AREAS)
 bpy.context.scene.unit_settings.system='METRIC'
 bpy.context.scene.unit_settings.scale_length=1
 bpy.context.preferences.filepaths.file_preview_type='NONE'

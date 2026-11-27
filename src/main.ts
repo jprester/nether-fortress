@@ -7,6 +7,7 @@ import { Octree } from 'three/addons/math/Octree.js';
 import { Player } from './player';
 import { AtmosphereAudio } from './audio';
 import { clusterCandles, createGate, createShafts, interiorAmount } from './hall';
+import { Game, type Interactable } from './game';
 import { bindSettingsPanel, loadSettings, type Quality } from './settings';
 import { MOON_DIRECTION, createEmbers, createEnvironment, createFires, createMist, createPost, createSky } from './atmosphere';
 
@@ -14,7 +15,11 @@ type Level = {
   spawn: number[]; end: number[]; torches: number[][]; units: string;
   candles?: number[][]; shafts?: number[][]; lectern?: number[]; interiors?: number[][];
   keepDoor?: number[]; well?: number[];
+  interactables?: Interactable[];
+  /** Streamed areas: furnishings drawn only while the camera is near their x/z bounds. */
+  areas?: { id: string; file: string; bounds: number[] }[];
 };
+const AREA_MARGIN = 14;
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const canvas = $<HTMLCanvasElement>('#world');
 const overlay = $('#overlay');
@@ -26,6 +31,8 @@ const hud = $('#hud');
 const prompt = $('#prompt');
 const notice = $('#notice');
 const stats = $('#stats');
+const reader = $('#reader');
+const sealsHud = $('#seals');
 let renderer: THREE.WebGLRenderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -122,18 +129,16 @@ let dragging = false;
 let highQuality = true;
 let showStats = false;
 let nearGate = false;
-let nearLectern = false;
 let gate: ReturnType<typeof createGate> | undefined;
-let tomeRead = false;
-let tomeReadAt = -1;
-let nearKeepDoor = false;
-const keepDoorPosition = new THREE.Vector3();
+let game: Game | undefined;
+let readingAt: THREE.Vector3 | undefined;
+const areas: { root: THREE.Object3D; bounds: number[] }[] = [];
+const colliderByName = new Map<string, THREE.Object3D>();
 let shafts: ReturnType<typeof createShafts> | undefined;
 let colliderRoot: THREE.Object3D | undefined;
 let gateCollider: THREE.Object3D | undefined;
 let gateBlocking = true;
 let indoors = 0;
-const lecternPosition = new THREE.Vector3();
 let noticeTimeout: ReturnType<typeof setTimeout>;
 let stepDistance = 0;
 let frames = 0;
@@ -174,25 +179,30 @@ function begin(drag = false) {
   $('#footer-note').textContent = 'REACH THE SEALED GATE';
   if (drag) notify('Click and drag to look around. WASD to move. Escape to pause.');
 }
-/** Rebuild collision; once the gate opens its proxy is left out so the player can walk through. */
-function rebuildWorld(gateBlocks: boolean) {
+/** Rebuild collision; open doors (the gate once it opens) have their proxies left out. */
+function rebuildWorld(gateBlocks = gateBlocking) {
   if (!colliderRoot) return;
   gateBlocking = gateBlocks;
   // A lifted proxy is detached while the octree is built, then put back for the next rebuild.
-  const lifted = [!gateBlocks && gateCollider].filter(Boolean) as THREE.Object3D[];
+  const lifted = [!gateBlocks && gateCollider, ...(game?.liftedColliders() ?? []).map((n) => colliderByName.get(n))]
+    .filter(Boolean) as THREE.Object3D[];
   lifted.forEach((o) => o.removeFromParent());
   world.clear();
   world.fromGraphNode(colliderRoot);
   lifted.forEach((o) => colliderRoot!.add(o));
 }
-/** The tome reads you back: the candles gutter, and the hall seems to notice you. */
-function readTome() {
-  if (tomeRead) return;
-  tomeRead = true;
-  tomeReadAt = performance.now() / 1000;
-  audio.seal();
-  notify('The words crawl across the page, and the candles bow. It knows your name now.');
-  $('#footer-note').textContent = 'FIND THE WAY INTO THE KEEP';
+/** Notes open in a reader panel; it closes with E, or when the player walks away. */
+function openReader(heading: string, body: string) {
+  $('#reader-title').textContent = heading;
+  $('#reader-body').innerHTML = body.split('\n\n').map((p) => `<p>${p}</p>`).join('');
+  notice.hidden = true;
+  reader.hidden = false;
+  readingAt = camera.position.clone();
+}
+function closeReader() { reader.hidden = true; readingAt = undefined; }
+function showSeals(found: number, placed: number) {
+  sealsHud.hidden = found === 0 && placed === 0;
+  sealsHud.querySelectorAll('span').forEach((s, i) => { s.className = i < placed ? 'placed' : i < found ? 'found' : ''; });
 }
 function openGate() {
   if (!gate?.sealed) return;
@@ -204,20 +214,22 @@ function openGate() {
 function reset() {
   player.reset(level.spawn);
   gate?.close();
-  tomeRead = false;
-  tomeReadAt = -1;
-  if (!gateBlocking) rebuildWorld(true);
+  closeReader();
+  gateBlocking = true;
+  game?.reset();
+  rebuildWorld(true);
   completed = false;
   document.body.classList.remove('complete');
   stepDistance = 0;
   status.textContent = 'A short exploration · Headphones recommended';
 }
-function finish() {
+function finish(placed: number) {
   completed = true;
   active = false;
-  audio.seal();
-  title.innerHTML = 'The keep<br /><em>does not open.</em>';
-  description.innerHTML = 'It is barred from within, and something on the other side shifts its weight.<br />The journey ends here. For now.';
+  closeReader();
+  title.innerHTML = placed >= 3 ? 'The keep<br /><em>opens.</em>' : 'The keep<br /><em>remembers.</em>';
+  description.innerHTML = placed >= 3 ? 'Three seals, three hollows. Something on the other side has stopped breathing.<br />The journey ends here. For now.'
+    : `${['', 'One seal', 'Two seals'][placed]} of three, pressed into the door. The others wait in the dark below.<br />The journey ends here. For now.`;
   $('#enter-label').textContent = 'Walk the path again';
   status.textContent = 'The approach · Exploration complete';
   document.body.classList.add('complete');
@@ -251,9 +263,11 @@ document.addEventListener('keydown', (event) => {
   player.keys.add(event.code);
   if (event.code === 'Space' && !event.repeat) player.jump();
   if (event.code === 'KeyR') { reset(); notify('Returned to the passage.'); }
-  if (event.code === 'KeyE' && nearGate) openGate();
-  else if (event.code === 'KeyE' && nearLectern) readTome();
-  else if (event.code === 'KeyE' && nearKeepDoor) finish();
+  if (event.code === 'KeyE' && !event.repeat) {
+    if (!reader.hidden) closeReader();
+    else if (nearGate) openGate();
+    else game?.interact(camera);
+  }
 });
 document.addEventListener('keyup', (event) => player.keys.delete(event.code));
 window.addEventListener('blur', () => { player.clearInput(); if (active) { document.exitPointerLock(); pause(); } });
@@ -354,11 +368,22 @@ async function load() {
     colliderRoot = colliders.scene;
     colliderRoot.traverse((object) => {
       if (object.name.includes('Sealed')) gateCollider = object;
+      // Export copies get a numeric suffix (Blender's .001, its dot dropped by the loader).
+      colliderByName.set(object.name.replace(/\d+$/, ''), object);
     });
+    // Everything else the player can use: doors, notes, seals, the tome and the keep.
+    game = new Game(level.interactables ?? [], doors.scene, surface, {
+      notify,
+      read: openReader,
+      sound: (name, position) => audio.cue(name, position),
+      collision: () => rebuildWorld(),
+      footer: (text) => { $('#footer-note').textContent = text; },
+      seals: showSeals,
+      finish,
+    });
+    scene.add(game.group);
     rebuildWorld(true);
     gatePosition.fromArray(level.end);
-    if (level.lectern) lecternPosition.fromArray(level.lectern);
-    if (level.keepDoor) keepDoorPosition.fromArray(level.keepDoor);
     if (level.well) {
       audio.setWell(new THREE.Vector3().fromArray(level.well));
       courtSpill.position.fromArray(level.well).setY(level.well[1] + 26);
@@ -389,6 +414,7 @@ async function load() {
     embers = createEmbers(firePositions);
     scene.add(fires.mesh, embers.points);
     ready = true;
+    void loadAreas(loader, surface);
     enter.disabled = false;
     $('#enter-label').textContent = 'Enter the fortress';
     status.textContent = 'A short exploration · Headphones recommended';
@@ -397,6 +423,26 @@ async function load() {
     console.error(error);
     status.textContent = 'The world could not load. Run npm run scene:generate, then refresh.';
     $('#enter-label').textContent = 'World unavailable';
+  }
+}
+
+/** Streamed areas load once the world is up; each is drawn only near its bounds. */
+async function loadAreas(loader: GLTFLoader, surface: (mesh: THREE.Mesh) => void) {
+  for (const entry of level.areas ?? []) {
+    try {
+      const { scene: root } = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${entry.file}`);
+      root.traverse((object) => {
+        if (!(object instanceof THREE.Mesh)) return;
+        surface(object);
+        // Interiors sit under roofs: they need no moon shadows, so the static shadow map stays valid.
+        object.castShadow = false; object.receiveShadow = true;
+      });
+      scene.add(root);
+      // Compile its shaders now, not on the first frame it comes into view.
+      await renderer.compileAsync(root, camera, scene);
+      root.visible = false;
+      areas.push({ root, bounds: entry.bounds });
+    } catch (error) { console.error(`Area ${entry.id} could not load`, error); }
   }
 }
 
@@ -414,8 +460,8 @@ function assignTorchLights(view: THREE.Camera, time: number) {
   lights.forEach((light, slot) => {
     const index = torchOrder[slot];
     if (index === undefined) { light.intensity = 0; return; }
-    // After the tome is read, the candles gutter for a few seconds, then slowly recover.
-    const since = tomeReadAt < 0 ? 99 : time - tomeReadAt;
+    // After the tome is read or a seal taken, the candles gutter for a few seconds, then slowly recover.
+    const since = time - (game?.gutterAt ?? -99);
     const gutter = since < 6 ? .25 + .75 * THREE.MathUtils.smoothstep(since, 1.5, 6) : 1;
     const strength = (torchStrength[index] ?? 1) * ((torchStrength[index] ?? 1) < 1 ? gutter : 1);
     // Candle clusters light from above their flames, so nothing right beside them gets a hot spot.
@@ -455,6 +501,11 @@ function animate(now: number) {
   audio.setInterior(indoors);
   gate?.update(dt);
   if (gate && gateBlocking && gate.passable) rebuildWorld(false);
+  const viewing = started ? camera : preview;
+  for (const area of areas) {
+    const [x0, x1, z0, z1] = area.bounds, p = viewing.position;
+    area.root.visible = p.x > x0 - AREA_MARGIN && p.x < x1 + AREA_MARGIN && p.z > z0 - AREA_MARGIN && p.z < z1 + AREA_MARGIN;
+  }
   shafts?.update(time);
   updateMist(time);
   fires?.update(time);
@@ -474,19 +525,15 @@ function animate(now: number) {
     camera.getWorldDirection(facing);
     toGate.copy(gatePosition).sub(camera.position);
     nearGate = !!gate?.sealed && toGate.length() < 4.4 && toGate.normalize().dot(facing) > .6;
-    // The tome sits below eye level, so judge reach and facing in the horizontal plane only.
-    toGate.copy(lecternPosition).sub(camera.position).setY(0);
-    const reach = toGate.length();
-    facing.setY(0).normalize();
-    nearLectern = !!level.lectern && !gate?.sealed && !tomeRead && reach < 2.6 && (reach < .8 || toGate.normalize().dot(facing) > .5);
-    toGate.copy(keepDoorPosition).sub(camera.position).setY(0);
-    const doorReach = toGate.length();
-    nearKeepDoor = !!level.keepDoor && doorReach < 4.2 && toGate.normalize().dot(facing) > .6;
-    prompt.hidden = !nearGate && !nearLectern && !nearKeepDoor;
-    const promptText = nearGate ? 'Break the seal' : nearLectern ? 'Read the tome' : 'Try the door';
-    if (prompt.dataset.text !== promptText) { prompt.dataset.text = promptText; prompt.innerHTML = `<kbd>E</kbd> ${promptText}`; }
+    game?.update(dt, time, camera);
+    if (readingAt && readingAt.distanceTo(camera.position) > 2.5) closeReader();
+    const promptText = nearGate ? 'Break the seal' : reader.hidden ? game?.prompt(camera) : undefined;
+    prompt.hidden = !promptText;
+    if (promptText && prompt.dataset.text !== promptText) { prompt.dataset.text = promptText; prompt.innerHTML = `<kbd>E</kbd> ${promptText}`; }
     const z = player.body.end.z;
     $('#location-name').textContent = z > 85 ? 'The forgotten passage' : z > 69 ? 'The outer gatehouse' : z > 6 ? 'The crossing' : z > -14 ? 'The silent forecourt' : z > -24 ? (gate?.sealed ? 'The sealed gate' : 'The open gate')
+      : player.body.end.x < -16.8 && player.body.start.y > 6 ? 'The scriptorium'
+      : player.body.end.x < -9.4 && z < -32 ? 'The undercroft'
       : player.body.start.y > 5.5 && z < -44.6 ? 'The inner court' : player.body.end.x > 9.4 ? 'The hidden stair' : 'The hall of arrival';
   }
   const view = started ? camera : preview;
@@ -508,13 +555,14 @@ requestAnimationFrame(animate);
 
 // Read-only diagnostics for QA. Gameplay still uses real keyboard and mouse input.
 Object.defineProperty(window, '__fortress', { get: () => ({
-  ready, active, started, completed, nearGate, nearLectern, nearKeepDoor, tomeRead, fps, gateOpen: !gate?.sealed, indoors,
+  ready, active, started, completed, nearGate, fps, gateOpen: !gate?.sealed, indoors, game: game?.state,
+  areas: areas.map((a) => a.root.visible),
   player: { position: player.body.end.toArray(), grounded: player.grounded },
   draws: renderer.info.render.calls, triangles: renderer.info.render.triangles,
 }) });
 
 // Dev-only GPU benchmark: renders frames back-to-back, waiting for the GPU each time.
-if (import.meta.env.DEV) Object.assign(window, { __teleport: (x: number, z: number, y = 0) => { player.reset([x, y, z]); }, __bench: (frames = 60, part = 'all') => {
+if (import.meta.env.DEV) Object.assign(window, { __teleport: (x: number, z: number, y = 0, yaw?: number) => { player.reset([x, y, z]); if (yaw !== undefined) player.yaw = yaw; }, __bench: (frames = 60, part = 'all') => {
   const gl = renderer.getContext();
   const view = started ? camera : preview;
   const saved = { bloom: post.bloom.enabled, shadows: renderer.shadowMap.enabled };

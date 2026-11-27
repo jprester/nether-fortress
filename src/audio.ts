@@ -5,7 +5,10 @@ import { Vector3 as V3 } from 'three';
  * Generated soundscape (Stable Audio 3, files in public/audio): wind, spatial torch fire,
  * footsteps, distant moans, thunder and a very quiet dark-ambient bed.
  */
-const FILES = ['wind', 'torch', 'music', 'steps', 'seal', 'moan-1', 'moan-2', 'thunder-1', 'thunder-2', 'door', 'hall', 'well'] as const;
+const FILES = ['wind', 'torch', 'music', 'steps', 'seal', 'moan-1', 'moan-2', 'thunder-1', 'thunder-2', 'door', 'hall', 'well',
+  'slam', 'bar', 'relic', 'page'] as const;
+// Levels for one-shots cued by the game: a heavy slam, the bar, the seal's hum, a page.
+const CUE_LEVEL: Partial<Record<Sound, number>> = { slam: 1, bar: .85, relic: .9, page: .7, seal: .9, door: .55 };
 type Sound = typeof FILES[number];
 const STEP_SLOT = .6, STEP_COUNT = 10;
 
@@ -201,6 +204,10 @@ export class AtmosphereAudio {
   }
 
   seal() { this.oneShot('seal', .9, 1); }
+  /** A one-shot at a place in the world (doors, the seal, a page turning). */
+  cue(name: 'slam' | 'bar' | 'relic' | 'page' | 'seal' | 'door', position?: Vector3) {
+    this.oneShot(name, CUE_LEVEL[name] ?? .9, name === 'door' ? 1.15 : 1, position);
+  }
 
   /** 0 outdoors .. 1 inside the hall. */
   setInterior(amount: number) { this.interior = amount; }

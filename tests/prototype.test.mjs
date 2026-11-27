@@ -188,3 +188,59 @@ test('the inner court is walled in, and the keep door bars the way', () => {
   // Stopped by a statue or the ward wall, still standing on the court paving.
   assert.ok(q.body.end.x < 15.6 && q.body.start.y > 7.2, `Left the court sideways: x=${q.body.end.x}`);
 });
+
+test('the scriptorium ships as a streamed area, with its doors and seal as interactables', async () => {
+  const entry = (level.areas ?? []).find((a) => a.id === 'scriptorium');
+  assert.ok(entry, 'No scriptorium area in level.json');
+  const { scene } = await model(entry.file.replace('.glb', ''));
+  let meshes = 0;
+  scene.traverse((o) => { if (o.isMesh) meshes++; });
+  assert.ok(meshes >= 3, `Area file is nearly empty: ${meshes} meshes`);
+  const ids = (level.interactables ?? []).map((i) => i.id);
+  for (const id of ['west_door', 'scriptorium_door', 'journal', 'seal_scriptorium', 'tome', 'keep']) assert.ok(ids.includes(id), `Missing interactable ${id}`);
+  const names = [];
+  colliders.scene.traverse((o) => { if (o.isMesh) names.push(o.name); });
+  for (const n of ['COL_Door_west', 'COL_Door_scriptorium']) assert.ok(names.some((m) => m.replace(/\d+$/, '') === n), `Missing door collider ${n}`);
+});
+
+const seal = () => level.interactables.find((i) => i.id === 'seal_scriptorium').at;
+
+test('from the court, the open door leads into the scriptorium and the gallery stair climbs to the seal', () => {
+  const open = worldWithout('Sealed', 'Door_scriptorium');
+  const p = new Player(new PerspectiveCamera(), open);
+  p.reset([-13.5, 7, -50.9]); simulate(p, .5);
+  p.yaw = Math.PI / 2; p.keys.add('KeyW'); simulate(p, 1.6);          // west, through the doorway
+  assert.ok(p.body.end.x < -18 && Math.abs(p.body.start.y - 7.34) < .1, `Not inside the scriptorium: x=${p.body.end.x} y=${p.body.start.y}`);
+  const q = new Player(new PerspectiveCamera(), open);
+  q.reset([-19.0, 7, -52.4]); simulate(q, .5);
+  q.yaw = Math.PI / 2; q.keys.add('KeyW'); simulate(q, 3);              // up the stair along the south wall
+  assert.ok(q.grounded && Math.abs(q.body.start.y - 10.84) < .1, `Not on the gallery: y=${q.body.start.y}`);
+  const r = new Player(new PerspectiveCamera(), open);
+  r.reset([-25.9, 10.5, -50.5]); simulate(r, .5);
+  r.yaw = Math.PI; r.keys.add('KeyW'); simulate(r, 4);                 // north along the gallery to the reliquary
+  assert.ok(Math.abs(r.body.start.y - 10.84) < .1, `Fell off the gallery: y=${r.body.start.y}`);
+  assert.ok(r.body.end.z > -44 && Math.abs(seal()[2] - r.body.end.z) < 2.2, `Stopped short of the seal: z=${r.body.end.z}`);
+});
+
+test('the stairwell leads down into the undercroft, east to the hall door barred on this side', () => {
+  const p = new Player(new PerspectiveCamera(), worldWithout('Sealed', 'Door_scriptorium'));
+  p.reset([-20.4, 7, -48.5]); simulate(p, .5);
+  p.yaw = Math.PI; p.keys.add('KeyW');                                  // north, down the stair
+  let lowest = Infinity;
+  for (let i = 0; i < 6 * 120; i++) { p.update(1 / 120); lowest = Math.min(lowest, p.body.start.y); }
+  assert.ok(lowest > .3, `Fell through the stair: y=${lowest}`);
+  assert.ok(Math.abs(p.body.start.y - .34) < .05 && p.body.end.z > -33.6, `Not in the passage: y=${p.body.start.y} z=${p.body.end.z}`);
+  p.keys.clear(); p.yaw = -Math.PI / 2; p.keys.add('KeyW'); simulate(p, 5);   // east toward the hall
+  assert.ok(p.body.end.x < -9.4 && p.body.end.x > -11, `The barred door did not stop the player: x=${p.body.end.x}`);
+  const q = new Player(new PerspectiveCamera(), worldWithout('Sealed', 'Door_scriptorium', 'Door_west'));
+  q.reset([-12, 0, -34]); simulate(q, .5);
+  q.yaw = -Math.PI / 2; q.keys.add('KeyW'); simulate(q, 2);
+  assert.ok(q.body.end.x > -7.5, `Unbarred door still blocks: x=${q.body.end.x}`);
+});
+
+test('once slammed, the scriptorium door shuts the court out', () => {
+  const p = new Player(new PerspectiveCamera(), worldWithout('Sealed'));
+  p.reset([-13.5, 7, -50.9]); simulate(p, .5);
+  p.yaw = Math.PI / 2; p.keys.add('KeyW'); simulate(p, 2);
+  assert.ok(p.body.end.x > -16.4, `Walked through the shut door: x=${p.body.end.x}`);
+});

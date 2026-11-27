@@ -30,6 +30,7 @@
       <div class="crosshair" aria-hidden="true"></div>
       <div class="location"><span class="eyebrow">YOUR PATH</span><span id="location-name">The forgotten passage</span></div>
       <div id="prompt" role="status" hidden><kbd>E</kbd> Touch the seal</div>
+      <div id="seals" aria-label="Seals found" hidden><span></span><span></span><span></span></div>
       <div class="play-controls"><kbd>SHIFT</kbd> run <span>·</span> <kbd>R</kbd> restart <span>·</span> <kbd>ESC</kbd> pause</div>
     </div>
     <footer><span id="footer-note">AN ATMOSPHERIC EXPLORATION</span><div class="footer-actions"><button id="sound" aria-pressed="true">SOUND ON</button><button id="settings-toggle" aria-expanded="false" aria-controls="settings">SETTINGS</button><button id="stats-toggle" aria-pressed="false">STATS</button></div></footer>
@@ -58,6 +59,11 @@
     </aside>
     <output id="stats" hidden></output>
     <div id="notice" role="status" hidden></div>
+    <div id="reader" role="dialog" aria-labelledby="reader-title" hidden>
+      <span class="eyebrow" id="reader-title"></span>
+      <div id="reader-body"></div>
+      <span class="reader-hint"><kbd>E</kbd> Close</span>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

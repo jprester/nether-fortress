@@ -108,6 +108,10 @@ def export(root):
         # Moving parts: one batch per leaf and material, tagged so the runtime can hinge them.
         export_collection(doors, out / 'doors.glb', merge=True, group_prop='door_leaf')
     export_collection(bpy.data.collections['Collision'], out / 'collision.glb', merge=False)
+    # Streamed areas: furnishings drawn only near their bounds, each in its own file.
+    areas = json.loads(bpy.context.scene.get('areas', '[]'))
+    for entry in areas:
+        export_collection(bpy.data.collections[entry['collection']], out / f"area-{entry['id']}.glb", merge=True)
 
     def marker(name):
         obj = bpy.data.objects.get(name)
@@ -125,6 +129,8 @@ def export(root):
     for name, key in [('Lectern', 'lectern'), ('KeepDoor', 'keepDoor'), ('Well', 'well')]:
         if bpy.data.objects.get(name):
             data[key] = marker(name)
+    data['areas'] = [{'id': a['id'], 'file': f"area-{a['id']}.glb", 'bounds': a['bounds']} for a in areas]
+    data['interactables'] = json.loads(bpy.context.scene.get('interactables', '[]'))
     if 'interiors' in bpy.context.scene:
         # Flat [xMin, xMax, zMin, zMax, fade] groups of five -> one list per interior volume.
         flat = list(bpy.context.scene['interiors'])

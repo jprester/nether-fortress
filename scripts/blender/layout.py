@@ -1,0 +1,19 @@
+"""Shared layout of the fortress interiors, in three.js coordinates (x right, y up, z toward the bridge)."""
+
+HALL_X, HALL_Z0, HALL_Z1, WALL_TOP = 8.4, -23.3, -43.4, 14
+RIBS = [-31, -37, -42.6]
+WINDOWS = [-34, -39.8]            # lancet bays; on the east wall the first one holds the stair doorway
+DOOR_Z, DOOR_W, DOOR_H = -34, 2.2, 4.4   # the open, torchlit doorway to the hidden stair
+DAIS = 3                          # the dais group sits 3 m nearer the gate than its first layout
+COURT_Y, COURT_X, COURT_Z0, COURT_Z1 = 7, 16, HALL_Z1-1.2, -56   # inner court on the keep terrace
+STAIR_X0, STAIR_X1, STAIR_Z0, STAIR_Z1 = HALL_X+1.2, HALL_X+4, -35, -46.6
+
+# The Scriptorium: the hollowed west ward hall, entered from the court, left through the undercroft.
+SCR_X0, SCR_X1, SCR_Z0, SCR_Z1 = -27.2, -16.8, -41.8, -53.4   # interior; the shell is x -28..-16, z -41..-55
+SCR_CEIL = 18                                     # oak ceiling; the hall's roof rises above it to 30 m
+GALLERY_Y, GALLERY_X = 10.5, -25.2                # west gallery floor height and its railing line
+COURT_DOOR_Z, COURT_DOOR_W, COURT_DOOR_H = -50.9, 2.2, 4   # oak door between the court statues
+GSTAIR_X0, GSTAIR_Z0, GSTAIR_Z1 = -19.5, -51.4, -53.4      # gallery stair foot (x) along the south wall
+UND_X0, UND_X1, UND_Z0, UND_Z1 = -21.8, -19.0, -35.2, -46.8  # undercroft stair: from the passage (y 0) up to the floor
+PASS_Z0, PASS_Z1, PASS_X1 = -35.2, -32.8, -(HALL_X+1.2)    # undercroft passage, east to the hall's west wall
+WEST_DOOR_H = 3.6                                 # the barred hall door, low enough to clear the lancet sill

@@ -56,6 +56,12 @@ Live at https://www.jankoprester.com/nether-fortress/. It is a short walk from t
 - [x] The gate opens: the seal flares and breaks, the oak leaves grind open, and the collision lifts.
 - [x] The Hall of Arrival: a vaulted antechamber with moonlight shafts, an inner rose window, a candlelit dais and a lectern with a tome. It has its own indoor lighting and sound, and reading the tome ends the prototype.
 - [x] A torchlit doorway in the hall's east wall (open from the start, so players find it without a hint) leads up a hidden stair to the inner court: cloister arcade, whispering well, dead tree, faceless statues, and the keep's great door, which ends the prototype for now.
+- [x] **The Scriptorium**, the first area beyond the court: a two-level library in the west ward hall. The first seal waits on its gallery; taking it slams the court door, and the way out is down through the undercroft to the hall's barred west door (a loop back to the start). A predecessor's journal (signed "E.") points to the other two seals.
+- [x] **Groundwork for more areas:**
+  - the generator split into a shared kit, a layout file and one module per area
+  - streamed areas (`area-*.glb`), loaded in the background and drawn only nearby
+  - a data-driven interaction system (doors that bar, lock and slam; notes in a reader panel; seals; the keep), with all text in `src/lore.ts`
+- [x] The keep door takes seals (three hollows, placeholder for whatever finally opens it). Pressing in the first seal ends the prototype for now.
 - [x] Enclosing mountain ranges: two hazy rings of ridged peaks, with dips that keep the moon and crescent world visible.
 - [x] Detailed rocks: welded, subdivided, displaced and decimated cliffs, textured triplanarly. Shipped as a Draco-compressed `terrain.glb` (~0.9 MB).
 
@@ -69,10 +75,11 @@ Live at https://www.jankoprester.com/nether-fortress/. It is a short walk from t
    - a lean or peek
    - quieter footsteps on different surfaces
    - a crouch that is quieter and slower
-3. **Into the keep.** The inner court ends at the keep's barred great door. Natural continuations:
-   - What opens it: an object found elsewhere (the well? the ward halls?), or something the tome set in motion.
-   - The cathedral nave inside the keep, the largest volume in the silhouette.
-   - What the tome actually said: a journal entry or a voice, so reading it is a story beat as well as a key.
+3. **The other two seals** (the journal names them):
+   - **The Ossuary Chapel** in the east ward hall: "where the dead were stacked to make room for more of the dead". Cold, near-dark, moonlight through broken glass. Could connect beneath to the cisterns.
+   - **The Cisterns**, down the well: "where the water goes down and does not come up". The big horror set-piece; total darkness except what you carry.
+   - Then **the nave** inside the keep, the largest volume in the silhouette.
+   - Open question: are three seals the final key, or a placeholder for something stranger (a name learned in pieces, something the tome set in motion)?
 4. **An intro moment.** A short arrival sequence: a slow camera drift over the abyss to the passage, the music swelling, a line of narration or a journal entry setting up the apprentice's purpose.
 
 ### Later

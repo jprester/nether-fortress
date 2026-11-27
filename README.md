@@ -47,10 +47,12 @@ Touch controls are not implemented.
 | `src/audio.ts` | Web Audio soundscape: music/ambience/footstep buses, spatial torches, moans, thunder |
 | `src/settings.ts` | Settings defaults, persistence and panel binding |
 | `src/hall.ts` | The hinged gate and its opening, indoor/outdoor blend, moonlight shafts with dust, candle clustering |
+| `src/game.ts` | Everything the player can use: hinged doors (barred, slammed), notes, seals, the tome and the keep |
+| `src/lore.ts` | The words: prompts, notices and journal text, keyed by interactable id (edit without regenerating) |
 | `src/player.ts` | Capsule first-person controller (tested headlessly) |
-| `scripts/blender/` | Procedural scene generator and exporter |
+| `scripts/blender/` | Procedural scene: `kit.py` (collections, materials, the gothic vocabulary), `layout.py` (shared interior coordinates), `generate_scene.py` (the fortress), one module per area (`scriptorium.py`), the exporter and `find_zfighting.py` |
 | `scenes/` | Editable `.blend` files (`nether-fortress.pre-gothic.blend` is the original blockout) |
-| `public/models/` | Exported `fortress.glb`, `terrain.glb` (Draco), `doors.glb`, `collision.glb`, `level.json` |
+| `public/models/` | Exported `fortress.glb`, `terrain.glb` (Draco), `doors.glb`, `collision.glb`, one `area-*.glb` per streamed area, `level.json` |
 | `public/draco/` | Draco decoder from three.js, used to load `terrain.glb` |
 | `public/textures/`, `public/audio/` | Generated assets used by the game |
 | `archive/` | Unused older textures, kept locally (gitignored) |
@@ -125,8 +127,22 @@ Touch controls are not implemented.
   - a dead tree and four faceless statues
   - braziers, and the keep's great oak door in the west portal
   - A violet spill light high above the well stands in for moonlight falling between the walls.
-- **Ending:** E at the keep door ends the prototype (*"The keep does not open."*).
-- **Dev:** `?open` starts with the gate and the secret door open, for framing interior screenshots. `?calm` turns lightning off for steady brightness measurements. `__teleport(x, z, y?)` moves the player (y = 7 for the court).
+- **The Scriptorium** (`scripts/blender/scriptorium.py`): the west ward hall, hollowed out. Its exterior is unchanged.
+  - The court's oak door, between two statues, stands open. Inside: bookcases (`books.jpg`, generated), reading desks with candles, a journal left open, an oak ceiling and a cold iron chandelier.
+  - A stair along the south wall climbs to the west gallery, where the first seal waits in an iron reliquary.
+  - **Taking the seal** makes the candles gutter; a moment later the court door slams shut and locks.
+  - **The way out** is the stairwell in the floor: down 7 m into the undercroft, then east along a passage between the gate buttresses to the hall's west door, barred on this side. Lifting the bar opens it into the hall: a loop back to the start, and a door players have already seen barred from the hall side.
+- **Ending:** E at the keep door presses in the seals carried. With none it describes the three empty hollows; with one it ends the prototype (*"The keep remembers."*). Three would open it.
+- **Dev:** `?open` starts with the gate open, for framing interior screenshots. `?calm` turns lightning off for steady brightness measurements. `__teleport(x, z, y?, yaw?)` moves the player (y = 7 for the court and scriptorium, 10.5 for its gallery). `__fortress.game` shows seals, doors and what has been used.
+
+## Interactables and streamed areas
+
+- **Interactables** are declared in the generator with `interactable(id, kind, at, ...)` and exported to `level.json`. Kinds:
+  - `door`: a leaf from `doors.glb` (`door_leaf` = the id) hinged at `hinge`, opening to `swing` radians. Optional `open` (starts open), `barred` (the side the bar is on; only from there can it be lifted, hiding the `bar` part), and `collider` (lifted from the octree while open).
+  - `note` opens the reader panel; `seal` hides its `part` and counts toward the keep; `read` is the tome; `keep` is the keep door.
+  - The words for each (prompt, locked text, notice, journal) live in `src/lore.ts`; scripted beats, like the slam after the seal, live in `src/game.ts`.
+- **Streamed areas:** `area('Name', bounds)` in the generator makes a collection under `Areas`, exported to `area-<id>.glb` with its x/z bounds. The runtime loads areas in the background once the world is ready, compiles their shaders, and draws each only while the camera is within 14 m of its bounds. Put furnishings there; anything seen from outside or walked on stays in `fortress.glb`.
+- **Adding an area:** a new module next to `scriptorium.py` (`from kit import *`, `from layout import *`), a `build()` called near the end of `generate_scene.py`, its interior volumes appended to the `interiors` scene property, and a route test. Where it replaces a solid mass, draw one tint from the shared `rng` as the old box did, so the rest of the fortress keeps its look.
 - **Flicker budget:**
   - Fire light and flame shapes stay below about 7 Hz. Faster components, like the 13 Hz and 23 Hz terms used before, read as strobing against nearby walls.
   - Candle flames waver at a fifth of a brazier's amplitude and burn 40% less hot. A dozen pulsing flames near the camera, multiplied by bloom, otherwise flicker the whole frame.
@@ -171,7 +187,7 @@ Files are replaced atomically, so the browser never reads half-written GLBs. Lig
 npm run scene:generate
 ```
 
-**This replaces `scenes/nether-fortress.blend`, including manual edits.** Use `scene:export` when preserving work in Blender. The procedural source uses a fixed random seed and lives in `scripts/blender/generate_scene.py`.
+**This replaces `scenes/nether-fortress.blend`, including manual edits.** Use `scene:export` when preserving work in Blender. The procedural source uses a fixed random seed and lives in `scripts/blender/` (start at `generate_scene.py`).
 
 On macOS the script detects `/Applications/Blender.app/Contents/MacOS/Blender`. Elsewhere it uses `blender` from PATH. Override either with `BLENDER_BIN=/path/to/blender`.
 
@@ -187,10 +203,13 @@ On macOS the script detects `/Applications/Blender.app/Contents/MacOS/Blender`. 
 | `Candle_*` | Empties for small candle flames (clustered into dim lights) |
 | `Shaft_*` | Empties at the lancet windows; runtime moonlight shafts start here |
 | `Lectern` | Empty at the tome; reading it makes the candles gutter |
-| `KeepDoor` | Empty at the keep's door in the inner court; trying it ends the prototype |
+| `KeepDoor` | Empty at the keep's door in the inner court |
+| Scene properties `interactables`, `areas` | JSON lists exported to `level.json` (see *Interactables and streamed areas*) |
+| `Areas` collection | One child collection per streamed area, each exported to `area-<id>.glb` |
 | `Well` | Empty at the bottom of the court's well; its whisper loop plays from here |
 | `COL_Stair ramp` | The stair's smooth ramp (the steps themselves are visual only) |
-| `Doors` collection | Gate leaves and seal, exported to `doors.glb`. Each part's `door_leaf` property (`left`, `right`, `seal`) becomes a glTF extra that the runtime hinges by |
+| `Doors` collection | Moving parts, exported to `doors.glb`. Each part's `door_leaf` property becomes a glTF extra: `left`, `right` and `seal` belong to the gate; other values are interactable ids (door leaves, bars, seals) |
+| `COL_Door_*` | A door's collision proxy, lifted while it stands open. Export adds a numeric suffix, so the runtime matches the name without it |
 | `COL_Sealed gate` | The gate's collision proxy; removed from the octree once the gate opens |
 | Scene property `interiors` | Indoor volumes `[xMin, xMax, zMin, zMax, fade]` in three.js axes (`fade` > 0 opens at zMax, < 0 at zMin), exported to `level.json` |
 
@@ -209,7 +228,8 @@ Material names are part of the contract too. `src/surfaces.ts` picks textures by
 | `Rose glass`, `Rose glass inner` | Rose windows (stained-glass texture, flickering) |
 | `Moon glass` | Leaded quarry glass (generated lattice, see-through) |
 | `Tome page` | The open grimoire spread (`tome-pages.jpg`, generated) |
-| `Tome leather`, `Candle wax` | Keep their Blender colours |
+| `Bookshelf` | Book spines (`books.jpg`, generated), 1.2 m per tile |
+| `Tome leather`, `Candle wax`, `Journal parchment`, `Seal ember` | Keep their Blender colours |
 
 Use meters in Blender. The export converts Blender Z-up to three.js Y-up, and the playable floor sits at Blender Z = 0. When changing walkable structures, update their **collision proxies as well as their visible geometry**; visual meshes do not become collidable on their own.
 

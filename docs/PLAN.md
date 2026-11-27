@@ -61,6 +61,8 @@ Live at https://www.jankoprester.com/nether-fortress/. It is a short walk from t
   - the generator split into a shared kit, a layout file and one module per area
   - streamed areas (`area-*.glb`), loaded in the background and drawn only nearby
   - a data-driven interaction system (doors that bar, lock and slam; notes in a reader panel; seals; the keep), with all text in `src/lore.ts`
+- [x] **The Ossuary Chapel**, the Scriptorium's mirror across the court: a chapel of stacked skulls with broken pews and a collapsed altar under storm-lit lancets, and a crypt below with the second seal, a second page from E., and a whispering grate that points to the cisterns.
+- [x] **The Tall One**, the first glimpse-tier threat: a too-tall silhouette seen only in lightning, nearer at each flash, gone after the fifth. After the second seal it stands once in the chapel doorway.
 - [x] The keep door takes seals (three hollows, placeholder for whatever finally opens it). Pressing in the first seal ends the prototype for now.
 - [x] Enclosing mountain ranges: two hazy rings of ridged peaks, with dips that keep the moon and crescent world visible.
 - [x] Detailed rocks: welded, subdivided, displaced and decimated cliffs, textured triplanarly. Shipped as a Draco-compressed `terrain.glb` (~0.9 MB).
@@ -75,9 +77,7 @@ Live at https://www.jankoprester.com/nether-fortress/. It is a short walk from t
    - a lean or peek
    - quieter footsteps on different surfaces
    - a crouch that is quieter and slower
-3. **The other two seals** (the journal names them):
-   - **The Ossuary Chapel** in the east ward hall: "where the dead were stacked to make room for more of the dead". Cold, near-dark, moonlight through broken glass. Could connect beneath to the cisterns.
-   - **The Cisterns**, down the well: "where the water goes down and does not come up". The big horror set-piece; total darkness except what you carry.
+3. **The last seal: the Cisterns**, below the crypt's grate and the court's well: "where the water goes down and does not come up". The big horror set-piece: total darkness except what you carry, so it likely needs the first carried light (a candle or lantern, maybe the first spell). A good home for the second glimpse-tier entity (the Hollow, which swallows light).
    - Then **the nave** inside the keep, the largest volume in the silhouette.
    - Open question: are three seals the final key, or a placeholder for something stranger (a name learned in pieces, something the tome set in motion)?
 4. **An intro moment.** A short arrival sequence: a slow camera drift over the abyss to the passage, the music swelling, a line of narration or a journal entry setting up the apprentice's purpose.
@@ -98,7 +98,7 @@ Agreed 27 November 2026. A monster is scariest before the player gets a good loo
    - Pipeline: a Blender script merges each character's FBX clips into one GLB with one skeleton and compressed textures; three.js plays them with an animation mixer.
    - AI: a state machine (dormant, wandering, investigating, hunting, searching, giving up); sight as a cone plus line of sight against the collision octree; hearing from footsteps, doors and the bar; darkness from the torch positions; a waypoint graph placed as Blender markers.
 
-**First step:** one glimpse-tier entity, added with the Ossuary or the Cisterns, before any hunt AI.
+**First step (done):** the Tall One, in the Ossuary Chapel. Next: see how it plays before adding a second glimpse (the Hollow in the cisterns) or any hunt AI.
 
 ### Later
 

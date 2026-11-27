@@ -17,3 +17,10 @@ GSTAIR_X0, GSTAIR_Z0, GSTAIR_Z1 = -19.5, -51.4, -53.4      # gallery stair foot 
 UND_X0, UND_X1, UND_Z0, UND_Z1 = -21.8, -19.0, -35.2, -46.8  # undercroft stair: from the passage (y 0) up to the floor
 PASS_Z0, PASS_Z1, PASS_X1 = -35.2, -32.8, -(HALL_X+1.2)    # undercroft passage, east to the hall's west wall
 WEST_DOOR_H = 3.6                                 # the barred hall door, low enough to clear the lancet sill
+
+# The Ossuary Chapel: the hollowed east ward hall, the Scriptorium's mirror across the court.
+OSS_X0, OSS_X1, OSS_Z0, OSS_Z1 = 16.8, 27.2, -41.8, -53.4   # interior; the shell is x 16..28, z -41..-55
+OSS_CEIL = 24
+CHAPEL_WINDOWS, WINDOW_Y0, WINDOW_Y1 = [-44.6, -50.6], 16.8, 22.4   # broken clerestory lancets, above the curtain outside
+CRYPT_X0, CRYPT_Z0, CRYPT_Y = 23.5, -44.0, 4.0                   # the crypt under the altar: x 23.5..27.2, z -44..-53.4
+CSTAIR_X0, CSTAIR_Z0 = 18.5, -51.4                               # crypt stair: from x 18.5 (y 7) down to x 23.5, along the south wall

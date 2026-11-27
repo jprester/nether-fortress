@@ -123,12 +123,15 @@ export function createSky() {
   // behind the castle and mountains, and this shader is the most expensive per pixel.
   mesh.renderOrder = 100;
   mesh.frustumCulled = false;
-  let nextStrike = 6, strike = -10;
+  let nextStrike = 6, strike = -10, now = 0;
   return {
     mesh, material,
+    /** Bring the next lightning strike forward to within `seconds` (scripted moments). */
+    strikeWithin(seconds: number) { nextStrike = Math.min(nextStrike, now + seconds); },
     /** Advances the sky and returns the current lightning brightness (0..1) for scene lighting. */
     update(time: number) {
       uniforms.time.value = time;
+      now = time;
       if (time > nextStrike) {
         strike = time;
         nextStrike = time + 5 + Math.random() * 11;

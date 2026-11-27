@@ -417,3 +417,35 @@ def area(name, bounds):
     AREAS.append({'id': name.lower(), 'collection': name, 'bounds': bounds})
     return collection(name, areas)
 
+
+def slab(name, xr, yr, zr, mat, group=None, solid=False):
+    """Box from ranges instead of center and size."""
+    (x0, x1), (y0, y1), (z0, z1) = sorted(xr), sorted(yr), sorted(zr)
+    return box(name, ((x0+x1)/2, (y0+y1)/2, (z0+z1)/2), (x1-x0, y1-y0, z1-z0), mat, group or castle, solid)
+
+
+def collider(name, xr, yr, zr):
+    return slab(name, xr, yr, zr, collision_mat, collision)
+
+
+def rail(name, xr, zr, y, group):
+    """Balustrade on a floor edge at height y: oak top rail and thin balusters, plus a collider."""
+    (x0, x1), (z0, z1) = sorted(xr), sorted(zr)
+    slab(name, (x0, x1), (y+.95, y+1.05), (z0, z1), oak, group)
+    length, along_x = max(x1-x0, z1-z0), (x1-x0) > (z1-z0)
+    for k in range(int(length/.45)+1):
+        t = min(k*.45, length)
+        if along_x:
+            slab(name+' baluster', (x0+t-.03, x0+t+.03), (y, y+.95), ((z0+z1)/2-.03, (z0+z1)/2+.03), oak, group)
+        else:
+            slab(name+' baluster', ((x0+x1)/2-.03, (x0+x1)/2+.03), (y, y+.95), (z0+t-.03, z0+t+.03), oak, group)
+    collider('COL_Rail', (x0-.05, x1+.05), (y, y+1.2), (z0-.05, z1+.05))
+
+
+APPARITIONS = []     # things seen only in glimpses; written to level.json (behaviour in src/apparition.ts)
+
+
+def apparition(id, spots, final, bounds):
+    """Places an apparition may stand (three.js floor points), where it stands last, and the room it haunts."""
+    APPARITIONS.append({'id': id, 'spots': [[round(v, 3) for v in p] for p in spots],
+                        'final': [round(v, 3) for v in final], 'bounds': bounds})

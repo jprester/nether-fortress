@@ -17,6 +17,7 @@ from export_scene import arguments, export
 from kit import *     # noqa: F401,F403  collections, materials, the gothic vocabulary
 from layout import *  # noqa: F401,F403
 import scriptorium
+import ossuary
 
 root = Path(arguments().project_root)
 
@@ -258,10 +259,8 @@ for x0, x1 in [(-COURT_X, STAIR_X0), (STAIR_X1, COURT_X)]:
 # Walls of the court (collision proxies sit inside the decoration, see README).
 box('COL_Court keep side',(0,COURT_Y+8,COURT_Z1+1.2),(COURT_X*2,16,2.4),collision_mat,collision)
 for side in [-1,1]:
-    if side < 0:
-        scriptorium.court_wall_collider()   # with the gap for the scriptorium door
-    else:
-        box('COL_Court ward side',(side*(COURT_X+.8),COURT_Y+8,court_mid),(2.4,16,COURT_Z0-COURT_Z1),collision_mat,collision)
+    # Each ward wall has a doorway: the scriptorium to the west, the ossuary chapel to the east.
+    (scriptorium if side < 0 else ossuary).court_wall_collider()
 box('COL_Court front arcade',((-COURT_X+STAIR_X0)/2,COURT_Y+3,COURT_Z0-.9),(COURT_X+STAIR_X0,6,1.8),collision_mat,collision)
 box('COL_Court front corner',((STAIR_X1+COURT_X)/2,COURT_Y+3,COURT_Z0-.6),(COURT_X-STAIR_X1,6,1.2),collision_mat,collision)
 # Blind cloister arcade on the hall's back wall, facing the court.
@@ -321,17 +320,14 @@ for side in [-1,1]:
     box('Curtain foundation',(side*25,-22.03,-41),(15.6,44,23.6))   # top 3 cm under the undercroft floor
     for z in [-30,-41,-52]:
         strut('Foundation buttress',(side*33.5,-40),(side*33.5,0),z,2.6,2.2)
-    if side < 0:
-        scriptorium.curtain()               # split around the undercroft and the scriptorium above it
-    else:
-        box('Lower curtain wall',(side*25,8,-41),(16,16,24))
-        box('Lower coping',(side*25,16,-41),(17,.8,25),trim)
+    # Split around the scriptorium and its undercroft (west), the chapel and its crypt (east).
+    (scriptorium if side < 0 else ossuary).curtain()
     battlements('Curtain merlon',side*17,side*33,16.4,-28.9,.8)
     lancets('Curtain arrow slit',side*18 if side<0 else side*32,side*32 if side<0 else side*18,6,15,-28.95,3.2,5,.35,1.8)
     for i,z in enumerate([-30,-40,-50]):
         gothic_tower('Flanking tower',side*(31+i*1.5),z,12,15+i*5,4.4,spire=10+i*4)
     # Inner ward halls stepping up toward the keep.
-    gothic_window_wall('Inner ward hall',side*(COURT_X+6),-48,7,12,23,14,body=scriptorium.shell if side < 0 else None)
+    gothic_window_wall('Inner ward hall',side*(COURT_X+6),-48,7,12,23,14,body=(scriptorium if side < 0 else ossuary).shell)
     gothic_tower('Ward spire',side*24,-58,18,30,5.2,spire=22)
     gothic_tower('Lesser spire',side*36,-68,8,34,4.2,spire=18)
     gothic_tower('High rear spire',side*9,-86,30,40,4.5,spire=24)
@@ -486,10 +482,13 @@ mountain_ring('Far range', 400, 530, .5, -60, 330, 7.7, 400, 20)
 
 # --- The Scriptorium (west ward hall), its undercroft and the way back to the hall ------
 scriptorium.build()
+# --- The Ossuary Chapel (east ward hall) and its crypt ---------------------------------
+ossuary.build()
 
 marker('PlayerSpawn',(0,0,103))
 bpy.context.scene['interactables'] = json.dumps(INTERACTABLES)
 bpy.context.scene['areas'] = json.dumps(AREAS)
+bpy.context.scene['apparitions'] = json.dumps(APPARITIONS)
 bpy.context.scene.unit_settings.system='METRIC'
 bpy.context.scene.unit_settings.scale_length=1
 bpy.context.preferences.filepaths.file_preview_type='NONE'

@@ -24,7 +24,7 @@ export function fortressSurfaces(anisotropy: number) {
     if (name.includes('Tome page')) { dressTomePages(mesh, original, loader); return; }
     const family = name.includes('Basalt') ? 'marble' : name.startsWith('Stone') ? 'masonry' :
       name.includes('worn edges') ? 'trim' : name.includes('slate') ? 'slate' :
-      name.includes('Iron') ? 'iron' : name.includes('oak') ? 'oak' : name.includes('Bookshelf') ? 'books' : null;
+      name.includes('Iron') ? 'iron' : name.includes('oak') ? 'oak' : name.includes('Bookshelf') ? 'books' : name.includes('Ossuary bones') ? 'bones' : null;
     if (!family) return;
     if (family === 'marble') { dressCliffs(mesh, original, loader, anisotropy); return; }
     // Each triangle gets planar UVs in world meters, including the unwrapped Blender batches.
@@ -40,7 +40,13 @@ export function fortressSurfaces(anisotropy: number) {
         material = original.clone();
         const base = import.meta.env.BASE_URL + 'textures/';
         const gothic = GOTHIC[kind];
-        if (kind === 'books') {
+        if (kind === 'bones') {
+          // Generated skull wall (public/textures/ossuary.jpg), toned down to old, dusty bone.
+          material.map = loader.load(base + 'ossuary.jpg');
+          material.color.set('#7d7062');
+          material.roughness = .9;
+          material.envMapIntensity = .08;
+        } else if (kind === 'books') {
           // Generated spines (public/textures/books.jpg): one tile is three shelf rows, 1.2 m square.
           material.map = loader.load(base + 'books.jpg');
           material.color.set('#b7a89a');
@@ -94,7 +100,7 @@ export function fortressSurfaces(anisotropy: number) {
         const p=a.fromBufferAttribute(positions,j);
         // Eight meters of quilted scanned stone. Offset courses by facade depth.
         const wall = family === 'masonry' && !top;
-        const scale = family === 'books' ? 1.2 : wall ? 5 : top && family === 'masonry' ? 3.5 : 3;
+        const scale = family === 'books' ? 1.2 : family === 'bones' ? 1.6 : wall ? 5 : top && family === 'masonry' ? 3.5 : 3;
         uv[j*2]=(top?p.x:p.dot(across))/scale;
         if (wall) uv[j*2] += (Math.abs(n.x) > Math.abs(n.z) ? p.x : p.z) * 0.021;
         uv[j*2+1]=(top?-p.z:p.dot(up))/scale;

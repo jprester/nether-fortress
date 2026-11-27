@@ -48,9 +48,10 @@ Touch controls are not implemented.
 | `src/settings.ts` | Settings defaults, persistence and panel binding |
 | `src/hall.ts` | The hinged gate and its opening, indoor/outdoor blend, moonlight shafts with dust, candle clustering |
 | `src/game.ts` | Everything the player can use: hinged doors (barred, slammed), notes, seals, the tome and the keep |
+| `src/apparition.ts` | The Tall One: a silhouette seen only in lightning, nearer each flash |
 | `src/lore.ts` | The words: prompts, notices and journal text, keyed by interactable id (edit without regenerating) |
 | `src/player.ts` | Capsule first-person controller (tested headlessly) |
-| `scripts/blender/` | Procedural scene: `kit.py` (collections, materials, the gothic vocabulary), `layout.py` (shared interior coordinates), `generate_scene.py` (the fortress), one module per area (`scriptorium.py`), the exporter and `find_zfighting.py` |
+| `scripts/blender/` | Procedural scene: `kit.py` (collections, materials, the gothic vocabulary), `layout.py` (shared interior coordinates), `generate_scene.py` (the fortress), one module per area (`scriptorium.py`, `ossuary.py`), the exporter and `find_zfighting.py` |
 | `scenes/` | Editable `.blend` files (`nether-fortress.pre-gothic.blend` is the original blockout) |
 | `public/models/` | Exported `fortress.glb`, `terrain.glb` (Draco), `doors.glb`, `collision.glb`, one `area-*.glb` per streamed area, `level.json` |
 | `public/draco/` | Draco decoder from three.js, used to load `terrain.glb` |
@@ -132,6 +133,16 @@ Touch controls are not implemented.
   - A stair along the south wall climbs to the west gallery, where the first seal waits in an iron reliquary.
   - **Taking the seal** makes the candles gutter; a moment later the court door slams shut and locks.
   - **The way out** is the stairwell in the floor: down 7 m into the undercroft, then east along a passage between the gate buttresses to the hall's west door, barred on this side. Lifting the bar opens it into the hall: a loop back to the start, and a door players have already seen barred from the hall side.
+- **The Ossuary Chapel** (`scripts/blender/ossuary.py`): the east ward hall, the Scriptorium's mirror across the court.
+  - Its oak door is closed but not locked. Inside: walls of stacked skulls (`ossuary.jpg`, generated) between stone pilasters, broken pews, a collapsed altar with three candles, and two broken clerestory lancets open to the storm.
+  - Beside the entrance a stair drops 3 m into the crypt under the altar: skull walls, an ossuary chest with the second seal (cold blue-white), a page from E., and an iron grate that whispers from below (the way to the cisterns).
+  - Lit only by the altar candles and a dim moon spill; lightning flares through the lancets (a point light driven by the sky's flash).
+- **The Tall One** (`src/apparition.ts`), the first glimpse-tier threat:
+  - a procedural black silhouette, 3.6 m tall, with arms past its knees, posed differently each time
+  - visible **only during lightning**, and only to someone in the nave. While you stand there, strikes come at least every 9 s.
+  - At each flash it stands somewhere new, always where you are looking, with a clear line of sight, and nearer: about 11, 9.5, 8, 6.5, then 5 m. After that it is gone, and something exhales close behind you.
+  - Once the second seal is taken, the next time you face the chapel door from the nave a strike comes at once and shows it standing in the doorway. The next flash, it is gone.
+  - It never moves while seen, never touches you, and is never in steady light.
 - **Ending:** E at the keep door presses in the seals carried. With none it describes the three empty hollows; with one it ends the prototype (*"The keep remembers."*). Three would open it.
 - **Dev:** `?open` starts with the gate open, for framing interior screenshots. `?calm` turns lightning off for steady brightness measurements. `__teleport(x, z, y?, yaw?)` moves the player (y = 7 for the court and scriptorium, 10.5 for its gallery). `__fortress.game` shows seals, doors and what has been used.
 
@@ -205,6 +216,9 @@ On macOS the script detects `/Applications/Blender.app/Contents/MacOS/Blender`. 
 | `Lectern` | Empty at the tome; reading it makes the candles gutter |
 | `KeepDoor` | Empty at the keep's door in the inner court |
 | Scene properties `interactables`, `areas` | JSON lists exported to `level.json` (see *Interactables and streamed areas*) |
+| Scene property `apparitions` | Glimpse-tier entities: `id`, floor `spots`, a `final` place and the room `bounds` (behaviour in `src/apparition.ts`) |
+| `Whisper_*` | Empties for extra positional whisper loops (the crypt grate) |
+| `ChapelLight` | Where the chapel's moon spill and lightning flash come from |
 | `Areas` collection | One child collection per streamed area, each exported to `area-<id>.glb` |
 | `Well` | Empty at the bottom of the court's well; its whisper loop plays from here |
 | `COL_Stair ramp` | The stair's smooth ramp (the steps themselves are visual only) |
@@ -229,7 +243,8 @@ Material names are part of the contract too. `src/surfaces.ts` picks textures by
 | `Moon glass` | Leaded quarry glass (generated lattice, see-through) |
 | `Tome page` | The open grimoire spread (`tome-pages.jpg`, generated) |
 | `Bookshelf` | Book spines (`books.jpg`, generated), 1.2 m per tile |
-| `Tome leather`, `Candle wax`, `Journal parchment`, `Seal ember` | Keep their Blender colours |
+| `Ossuary bones` | Stacked skulls (`ossuary.jpg`, generated), 1.6 m per tile |
+| `Tome leather`, `Candle wax`, `Journal parchment`, `Seal ember`, `Seal ember cold` | Keep their Blender colours |
 
 Use meters in Blender. The export converts Blender Z-up to three.js Y-up, and the playable floor sits at Blender Z = 0. When changing walkable structures, update their **collision proxies as well as their visible geometry**; visual meshes do not become collidable on their own.
 

@@ -8,6 +8,7 @@ import { Player } from './player';
 import { AtmosphereAudio } from './audio';
 import { clusterCandles, createGate, createShafts, interiorAmount } from './hall';
 import { Game, type Interactable } from './game';
+import { createTallOne, type ApparitionData } from './apparition';
 import { bindSettingsPanel, loadSettings, type Quality } from './settings';
 import { MOON_DIRECTION, createEmbers, createEnvironment, createFires, createMist, createPost, createSky } from './atmosphere';
 
@@ -18,8 +19,12 @@ type Level = {
   interactables?: Interactable[];
   /** Streamed areas: furnishings drawn only while the camera is near their x/z bounds. */
   areas?: { id: string; file: string; bounds: number[] }[];
+  apparitions?: ApparitionData[];
+  whispers?: number[][];
+  chapelLight?: number[];
 };
-const AREA_MARGIN = 14;
+// Wide enough that a room is drawn when seen through its open door from across the court.
+const AREA_MARGIN = 20;
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const canvas = $<HTMLCanvasElement>('#world');
 const overlay = $('#overlay');
@@ -90,6 +95,11 @@ const hallBounce = new THREE.PointLight('#7a68d4', 0, 26, 1.2);
 // Moonlight spilling down between the inner court's tall walls (positioned from the well marker).
 const courtSpill = new THREE.PointLight('#8270d8', 0, 42, 1.1);
 scene.add(courtSpill);
+// The chapel: a dim moon spill through its broken lancets, and the storm's flash through them.
+const chapelMoon = new THREE.PointLight('#7c6ad6', 0, 18, 1.2);
+const chapelFlash = new THREE.PointLight('#cbc0ff', 0, 26, 1.3);
+scene.add(chapelMoon, chapelFlash);
+let chapelBounds: number[] | undefined;
 hallBounce.position.set(-4, 12, -38);
 scene.add(hallBounce);
 const frontFill = new THREE.DirectionalLight('#7b6cb4', .95);
@@ -131,6 +141,7 @@ let showStats = false;
 let nearGate = false;
 let gate: ReturnType<typeof createGate> | undefined;
 let game: Game | undefined;
+let tallOne: ReturnType<typeof createTallOne> | undefined;
 let readingAt: THREE.Vector3 | undefined;
 const areas: { root: THREE.Object3D; bounds: number[] }[] = [];
 const colliderByName = new Map<string, THREE.Object3D>();
@@ -217,6 +228,7 @@ function reset() {
   closeReader();
   gateBlocking = true;
   game?.reset();
+  tallOne?.reset();
   rebuildWorld(true);
   completed = false;
   document.body.classList.remove('complete');
@@ -380,8 +392,22 @@ async function load() {
       footer: (text) => { $('#footer-note').textContent = text; },
       seals: showSeals,
       finish,
+      used: (id) => { if (id === 'seal_ossuary') tallOne?.arm(); },
     });
     scene.add(game.group);
+    const haunt = level.apparitions?.find((a) => a.id === 'tall_one');
+    if (haunt) {
+      const ray = new THREE.Ray(), toward = new THREE.Vector3();
+      tallOne = createTallOne(haunt, (name, at) => audio.cue(name, at), (from, to) => {
+        ray.set(from, toward.subVectors(to, from).normalize());
+        const hit = world.rayIntersect(ray);
+        return !hit || hit.distance > from.distanceTo(to) - .4;
+      });
+      scene.add(tallOne.group);
+      chapelBounds = haunt.bounds;
+    }
+    if (level.chapelLight) { chapelMoon.position.fromArray(level.chapelLight); chapelFlash.position.fromArray(level.chapelLight); }
+    (level.whispers ?? []).forEach((p) => audio.addWhisper(new THREE.Vector3().fromArray(p), .6));
     rebuildWorld(true);
     gatePosition.fromArray(level.end);
     if (level.well) {
@@ -465,12 +491,14 @@ function assignTorchLights(view: THREE.Camera, time: number) {
     const gutter = since < 6 ? .25 + .75 * THREE.MathUtils.smoothstep(since, 1.5, 6) : 1;
     const strength = (torchStrength[index] ?? 1) * ((torchStrength[index] ?? 1) < 1 ? gutter : 1);
     // Candle clusters light from above their flames, so nothing right beside them gets a hot spot.
-    light.position.copy(torchPositions[index]).y += strength >= 1 ? .5 : 1.1;
+    // Below the court (the crypt, the undercroft) ceilings are low: keep candle light near the flames.
+    const low = strength < 1 && torchPositions[index].y < 6;
+    light.position.copy(torchPositions[index]).y += strength >= 1 ? .5 : low ? 0 : 1.1;
     light.distance = 13 * Math.sqrt(strength);
     const fade = THREE.MathUtils.clamp((edge - Math.sqrt(torchDistance[index])) / 5, 0, 1);
     // Braziers roar; candle clusters only waver, so nearby walls do not pulse.
     const flicker = strength >= 1 ? Math.sin(time * 3.1 + index * 7) * 2.4 + Math.sin(time * 6.7 + index) * 1.1 + Math.sin(time * 1.3 + index * 2) * 1.2 : Math.sin(time * 2.1 + index * 3) * .9 + Math.sin(time * 4.7 + index) * .5;
-    light.intensity = (30 + flicker) * fade * strength;
+    light.intensity = (30 + flicker) * fade * strength * (low ? .6 : 1);
   });
 }
 
@@ -490,6 +518,19 @@ function animate(now: number) {
   const lightning = import.meta.env.DEV && params.has('calm') ? 0 : skyFlash;
   if (lightning > 0 && lastLightning === 0) audio.thunder();
   lastLightning = lightning;
+  // The chapel: storms come often while you stand in it, and once armed, one comes as you face the door.
+  if (tallOne && active) {
+    if (tallOne.finalInView(camera)) sky.strikeWithin(.3);
+    else if (tallOne.watching(camera)) sky.strikeWithin(9);
+  }
+  tallOne?.update(lightning, started ? camera : preview);
+  const near = chapelBounds ? (() => {
+    const p = (started ? camera : preview).position, [x0, x1, z0, z1] = chapelBounds;
+    // Only the nave: point lights shine through floors, and the crypt below should stay dark.
+    return p.x > x0 - 2 && p.x < x1 + 2 && p.z > z0 - 2 && p.z < z1 + 2 && p.y > 6.5 ? 1 : 0;
+  })() : 0;
+  chapelMoon.intensity = 14 * near;
+  chapelFlash.intensity = lightning * 240 * near;
   // Indoors the sky light fades: the hall is lit by fire, candles and the moonlit windows.
   const viewNow = started ? camera : preview;
   indoors = THREE.MathUtils.lerp(indoors, interiorAmount(level?.interiors, viewNow.position), Math.min(dt * 3, 1));
@@ -533,6 +574,8 @@ function animate(now: number) {
     const z = player.body.end.z;
     $('#location-name').textContent = z > 85 ? 'The forgotten passage' : z > 69 ? 'The outer gatehouse' : z > 6 ? 'The crossing' : z > -14 ? 'The silent forecourt' : z > -24 ? (gate?.sealed ? 'The sealed gate' : 'The open gate')
       : player.body.end.x < -16.8 && player.body.start.y > 6 ? 'The scriptorium'
+      : player.body.end.x > 18.4 && player.body.end.x < 28 && z < -43.9 && player.body.start.y < 6.5 ? 'The crypt'
+      : player.body.end.x > 16.8 && player.body.end.x < 28 && player.body.start.y > 6 ? 'The ossuary chapel'
       : player.body.end.x < -9.4 && z < -32 ? 'The undercroft'
       : player.body.start.y > 5.5 && z < -44.6 ? 'The inner court' : player.body.end.x > 9.4 ? 'The hidden stair' : 'The hall of arrival';
   }
@@ -556,7 +599,7 @@ requestAnimationFrame(animate);
 // Read-only diagnostics for QA. Gameplay still uses real keyboard and mouse input.
 Object.defineProperty(window, '__fortress', { get: () => ({
   ready, active, started, completed, nearGate, fps, gateOpen: !gate?.sealed, indoors, game: game?.state,
-  areas: areas.map((a) => a.root.visible),
+  areas: areas.map((a) => a.root.visible), tallOne: tallOne && { visible: tallOne.group.visible, armed: tallOne.armed, at: tallOne.group.position.toArray().map((n) => +n.toFixed(1)) },
   player: { position: player.body.end.toArray(), grounded: player.grounded },
   draws: renderer.info.render.calls, triangles: renderer.info.render.triangles,
 }) });

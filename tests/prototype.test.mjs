@@ -244,3 +244,40 @@ test('once slammed, the scriptorium door shuts the court out', () => {
   p.yaw = Math.PI / 2; p.keys.add('KeyW'); simulate(p, 2);
   assert.ok(p.body.end.x > -16.4, `Walked through the shut door: x=${p.body.end.x}`);
 });
+
+test('the ossuary chapel ships as an area, with its door, seal, page and the Tall One', async () => {
+  const entry = (level.areas ?? []).find((a) => a.id === 'ossuary');
+  assert.ok(entry, 'No ossuary area in level.json');
+  const ids = level.interactables.map((i) => i.id);
+  for (const id of ['ossuary_door', 'seal_ossuary', 'journal_2']) assert.ok(ids.includes(id), `Missing interactable ${id}`);
+  const tall = (level.apparitions ?? []).find((a) => a.id === 'tall_one');
+  assert.ok(tall && tall.spots.length >= 6, 'The Tall One has nowhere to stand');
+  const [x0, x1, z0, z1] = tall.bounds;
+  for (const [x, , z] of [...tall.spots, tall.final]) assert.ok(x >= x0 - .1 && x <= x1 && z >= z0 && z <= z1, `Spot outside the chapel: ${x},${z}`);
+  assert.ok(level.whispers?.length >= 1, 'No whisper under the crypt grate');
+});
+
+test('the chapel door is shut until opened, then the nave and the crypt stair lie open', () => {
+  const shut = new Player(new PerspectiveCamera(), worldWithout('Sealed'));
+  shut.reset([13.5, 7, -50.9]); simulate(shut, .5);
+  shut.yaw = -Math.PI / 2; shut.keys.add('KeyW'); simulate(shut, 2);
+  assert.ok(shut.body.end.x < 16.4, `Walked through the closed chapel door: x=${shut.body.end.x}`);
+  const open = worldWithout('Sealed', 'Door_ossuary');
+  const p = new Player(new PerspectiveCamera(), open);
+  p.reset([13.5, 7, -50.9]); simulate(p, .5);
+  p.yaw = -Math.PI / 2; p.keys.add('KeyW'); simulate(p, 1.3);
+  assert.ok(p.body.end.x > 17.2 && Math.abs(p.body.start.y - 7.34) < .1, `Not inside the chapel: x=${p.body.end.x} y=${p.body.start.y}`);
+  const q = new Player(new PerspectiveCamera(), open);
+  q.reset([17.6, 7, -52.4]); simulate(q, .5);
+  q.yaw = -Math.PI / 2; q.keys.add('KeyW');                              // east, down the crypt stair
+  let lowest = Infinity;
+  for (let i = 0; i < 4 * 120; i++) { q.update(1 / 120); lowest = Math.min(lowest, q.body.start.y); }
+  assert.ok(lowest > 4.3, `Fell through the crypt stair: y=${lowest}`);
+  assert.ok(q.body.end.x > 23.6 && Math.abs(q.body.start.y - 4.34) < .1, `Not in the crypt: x=${q.body.end.x} y=${q.body.start.y}`);
+  const r = new Player(new PerspectiveCamera(), open);
+  r.reset([25.4, 4, -52.6]); simulate(r, .5);
+  r.yaw = Math.PI; r.keys.add('KeyW'); simulate(r, 3);                    // north to the ossuary chest
+  const seal = level.interactables.find((i) => i.id === 'seal_ossuary').at;
+  assert.ok(Math.abs(r.body.start.y - 4.34) < .1 && Math.abs(seal[2] - r.body.end.z) < 2.2 && r.body.end.z < seal[2],
+    `Stopped short of the second seal: z=${r.body.end.z} y=${r.body.start.y}`);
+});

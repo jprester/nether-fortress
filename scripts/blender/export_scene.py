@@ -126,11 +126,13 @@ def export(root):
     data = {'spawn': marker('PlayerSpawn'), 'end': marker('GateSeal'), 'torches': markers('Torch_'),
             'candles': markers('Candle_'), 'shafts': markers('Shaft_'),
             'units': 'meters', 'source': 'scenes/nether-fortress.blend'}
-    for name, key in [('Lectern', 'lectern'), ('KeepDoor', 'keepDoor'), ('Well', 'well')]:
+    for name, key in [('Lectern', 'lectern'), ('KeepDoor', 'keepDoor'), ('Well', 'well'), ('ChapelLight', 'chapelLight')]:
         if bpy.data.objects.get(name):
             data[key] = marker(name)
     data['areas'] = [{'id': a['id'], 'file': f"area-{a['id']}.glb", 'bounds': a['bounds']} for a in areas]
     data['interactables'] = json.loads(bpy.context.scene.get('interactables', '[]'))
+    data['apparitions'] = json.loads(bpy.context.scene.get('apparitions', '[]'))
+    data['whispers'] = markers('Whisper_')
     if 'interiors' in bpy.context.scene:
         # Flat [xMin, xMax, zMin, zMax, fade] groups of five -> one list per interior volume.
         flat = list(bpy.context.scene['interiors'])

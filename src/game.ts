@@ -17,7 +17,7 @@ export type Interactable = {
   part?: string;            // seals: door_leaf id of the object taken
 };
 
-export type Sound = 'seal' | 'slam' | 'bar' | 'relic' | 'page' | 'door';
+export type Sound = 'seal' | 'slam' | 'bar' | 'relic' | 'page' | 'door' | 'bones';
 export type GameEvents = {
   notify(text: string): void;
   read(title: string, body: string): void;
@@ -29,6 +29,8 @@ export type GameEvents = {
   seals(found: number, placed: number): void;
   /** The keep accepted a seal: the chapter ends for now. */
   finish(placed: number): void;
+  /** Something was taken or read (scripted beats elsewhere listen for ids). */
+  used(id: string): void;
 };
 
 type Door = {
@@ -175,6 +177,8 @@ export class Game {
         this.on.footer('BRING THE SEAL TO THE KEEP');
         // Something below has noticed: the way you came in shuts.
         if (item.id === 'seal_scriptorium') this.later(2.4, () => this.slam('scriptorium_door', 'Below, a door slams shut.'));
+        if (item.id === 'seal_ossuary') this.later(1.2, () => this.on.sound('bones', at));
+        this.on.used(item.id);
         break;
       case 'keep': {
         const pressed = this.seals - this.placed;

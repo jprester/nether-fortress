@@ -41,6 +41,23 @@ Do not trust the candles. When they bend, something has noticed you.
     lockedPrompt: 'Try the door',
     lockedText: 'It will not move. Something holds it shut.',
   },
+  journal_2: {
+    prompt: 'Read the page',
+    title: 'A page, weighted with a skull',
+    body: `The second seal is down here with the old dead, where the brothers were stacked to make room for more brothers.
+
+There is something in the chapel above. It stands there when the sky breaks. I have only ever seen it in the light of the storm, and each time it has been nearer, and each time it has been looking at me.
+
+It does not walk. I have never once seen it walk.
+
+The last seal is below this grate. Listen to it. The water goes down there and does not come up, and neither, I think, will I.
+
+— E.`,
+  },
+  seal_ossuary: {
+    prompt: 'Take the seal',
+    notice: 'The second seal. It is cold, and it is wet, though nothing down here is.',
+  },
   west_door: {
     prompt: 'Lift the bar',
     lockedPrompt: 'Try the door',

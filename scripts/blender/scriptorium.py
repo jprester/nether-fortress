@@ -17,16 +17,6 @@ parchment = material('Journal parchment', (.6, .54, .42))
 seal_glow = material('Seal ember', (1, .42, .14), emission=1.1)   # warm, not a brazier: it should invite, not blaze
 
 
-def slab(name, xr, yr, zr, mat, group=None, solid=False):
-    """Box from ranges instead of center and size."""
-    (x0, x1), (y0, y1), (z0, z1) = sorted(xr), sorted(yr), sorted(zr)
-    return box(name, ((x0+x1)/2, (y0+y1)/2, (z0+z1)/2), (x1-x0, y1-y0, z1-z0), mat, group or castle, solid)
-
-
-def collider(name, xr, yr, zr):
-    return slab(name, xr, yr, zr, collision_mat, collision)
-
-
 # --- Replacements for solid masses ---------------------------------------------------
 
 def shell(name, x, z, base, width, height, depth):
@@ -157,20 +147,6 @@ def desk(x, z, w, d, group):
         for sz in (-1, 1):
             slab('Desk leg', (x+sx*(w/2-.1)-.04, x+sx*(w/2-.1)+.04), (y, y+.74), (z+sz*(d/2-.08)-.04, z+sz*(d/2-.08)+.04), dark, group)
     collider('COL_Desk', (x-w/2, x+w/2), (y, y+.9), (z-d/2, z+d/2))
-
-
-def rail(name, xr, zr, y, group):
-    """Balustrade on a floor edge at height y: oak top rail and thin balusters, plus a collider."""
-    (x0, x1), (z0, z1) = sorted(xr), sorted(zr)
-    slab(name, (x0, x1), (y+.95, y+1.05), (z0, z1), oak, group)
-    length, along_x = max(x1-x0, z1-z0), (x1-x0) > (z1-z0)
-    for k in range(int(length/.45)+1):
-        t = min(k*.45, length)
-        if along_x:
-            slab(name+' baluster', (x0+t-.03, x0+t+.03), (y, y+.95), ((z0+z1)/2-.03, (z0+z1)/2+.03), oak, group)
-        else:
-            slab(name+' baluster', ((x0+x1)/2-.03, (x0+x1)/2+.03), (y, y+.95), (z0+t-.03, z0+t+.03), oak, group)
-    collider('COL_Rail', (x0-.05, x1+.05), (y, y+1.2), (z0-.05, z1+.05))
 
 
 def build():

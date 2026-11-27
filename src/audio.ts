@@ -6,9 +6,9 @@ import { Vector3 as V3 } from 'three';
  * footsteps, distant moans, thunder and a very quiet dark-ambient bed.
  */
 const FILES = ['wind', 'torch', 'music', 'steps', 'seal', 'moan-1', 'moan-2', 'thunder-1', 'thunder-2', 'door', 'hall', 'well',
-  'slam', 'bar', 'relic', 'page'] as const;
+  'slam', 'bar', 'relic', 'page', 'exhale', 'bones'] as const;
 // Levels for one-shots cued by the game: a heavy slam, the bar, the seal's hum, a page.
-const CUE_LEVEL: Partial<Record<Sound, number>> = { slam: 1, bar: .85, relic: .9, page: .7, seal: .9, door: .55 };
+const CUE_LEVEL: Partial<Record<Sound, number>> = { slam: 1, bar: .85, relic: .9, page: .7, seal: .9, door: .55, exhale: 1, bones: .9 };
 type Sound = typeof FILES[number];
 const STEP_SLOT = .6, STEP_COUNT = 10;
 
@@ -29,28 +29,32 @@ export class AtmosphereAudio {
   private loading?: Promise<void>;
   private torches: Vector3[] = [];
   private torchesStarted = false;
-  private wellPosition?: Vector3;
-  private wellStarted = false;
+  private whispers: { position: Vector3; level: number; started: boolean }[] = [];
   private nextMoan = 0;
   private lastStep = -1;
   private readonly forward = new V3();
   enabled = true;
 
-  /** Whispers rise from the well: one looping source at the bottom of the shaft. */
-  setWell(position: Vector3) { this.wellPosition = position; this.startWell(); }
+  /** Whispers rise from the well (and from below the crypt's grate): looping, positional sources. */
+  setWell(position: Vector3) { this.addWhisper(position, .9); }
+  addWhisper(position: Vector3, level = .7) { this.whispers.push({ position, level, started: false }); this.startWhispers(); }
 
-  private startWell() {
+  private startWhispers() {
     const ctx = this.context;
-    if (!ctx || this.wellStarted || !this.buffers.has('well') || !this.wellPosition) return;
-    this.wellStarted = true;
-    const p = this.wellPosition;
+    if (!ctx || !this.buffers.has('well')) return;
+    for (const whisper of this.whispers.filter((w) => !w.started)) this.startWhisper(ctx, whisper);
+  }
+
+  private startWhisper(ctx: AudioContext, whisper: { position: Vector3; level: number; started: boolean }) {
+    whisper.started = true;
+    const p = whisper.position;
     const panner = new PannerNode(ctx, {
       panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 2.2, rolloffFactor: 1.8, maxDistance: 80,
       positionX: p.x, positionY: p.y, positionZ: p.z,
     });
     panner.connect(this.ambienceBus!);
     panner.connect(this.reverb!);
-    this.loopSource('well', .9, panner);
+    this.loopSource('well', whisper.level, panner, Math.random() * 20);
   }
 
   /** Torch positions get one looping, spatialized fire source each once sound is on. */
@@ -134,7 +138,7 @@ export class AtmosphereAudio {
     music?.gain.setTargetAtTime(.22, ctx.currentTime + 2, 8);
     this.nextMoan = ctx.currentTime + 12 + Math.random() * 15;
     this.startTorches();
-    this.startWell();
+    this.startWhispers();
   }
 
   private startTorches() {
@@ -205,7 +209,7 @@ export class AtmosphereAudio {
 
   seal() { this.oneShot('seal', .9, 1); }
   /** A one-shot at a place in the world (doors, the seal, a page turning). */
-  cue(name: 'slam' | 'bar' | 'relic' | 'page' | 'seal' | 'door', position?: Vector3) {
+  cue(name: 'slam' | 'bar' | 'relic' | 'page' | 'seal' | 'door' | 'exhale' | 'bones', position?: Vector3) {
     this.oneShot(name, CUE_LEVEL[name] ?? .9, name === 'door' ? 1.15 : 1, position);
   }
 

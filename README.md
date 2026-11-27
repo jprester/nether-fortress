@@ -1,6 +1,6 @@
 # Nether Fortress — The Approach
 
-A short first-person walk in the browser: from a torchlit passage, across a bridge over a misty abyss, through the sealed gate of a black gothic cathedral-fortress under an alien storm sky, into a candlelit hall where a tome waits. Built in three.js, with a procedural Blender scene and locally generated textures and sound.
+A short first-person walk in the browser: from a torchlit passage, across a bridge over a misty abyss, through the sealed gate of a black gothic cathedral-fortress under an alien storm sky, into a candlelit hall where a tome waits. A torchlit doorway in the hall's east wall leads up a hidden stair to the inner court, at the foot of the keep. Built in three.js, with a procedural Blender scene and locally generated textures and sound.
 
 **Play:** https://www.jankoprester.com/nether-fortress/ (desktop, keyboard and mouse)
 
@@ -24,7 +24,7 @@ Open the Local URL printed by Vite. Click **Enter the fortress**.
 | Click and drag | Look when an embedded browser blocks mouse capture |
 | Shift | Run |
 | Space | Jump |
-| E | Break the seal at the main gate; read the tome in the hall |
+| E | Break the seal at the main gate; read the tome in the hall; try the keep door in the inner court |
 | R | Restart from the passage |
 | Escape | Pause / release mouse; closes Settings |
 
@@ -83,6 +83,7 @@ Touch controls are not implemented.
   - `gothic-*` (wall, paving, trim, roof, oak): made with the local image model (`img --tile`), normals by `texmaps`. Roughness is derived from height, so low spots on the paving stay wet and glossy.
   - Tints and reflectivity live in `GOTHIC` in `src/surfaces.ts`.
   - `rose-window.jpg` is a generated stained-glass window mapped onto the keep's rose disc.
+  - Architecture gets planar UVs per face, laid along the face itself: "across" runs horizontally on the face and "up" follows its slope. Walls and floors map as plain projections would, and sloped faces (vaults, roof undersides, buttresses) do not stretch.
 - **Sky and light** (`src/atmosphere.ts`, `src/main.ts`):
   - Domain-warped clouds spiral into a vortex above the keep; a veiled crescent world hangs low on the right.
   - Lightning every 5–16 s also flashes the scene lights.
@@ -113,8 +114,19 @@ Touch controls are not implemented.
   - It brings in the hall room tone, footstep echo and a soft violet bounce light near the windows.
 - **Light shafts:** each lancet casts an additive volume swept along the moonlight direction. Its faces fade toward their edges, and dust drifts through it.
 - **Candles:** small instanced flames. Nearby candles are clustered into single, dimmer entries in the torch-light pool.
-- **Ending:** E at the lectern reads the tome and ends the prototype.
-- **Dev:** `?open` starts with the gate open, for framing hall screenshots. `?calm` turns lightning off for steady brightness measurements. `__teleport(x, z)` moves the player.
+- **The tome:** E at the lectern reads it, an optional story beat. The candles gutter (their lights dip, then recover over about 6 s).
+- **The stair doorway:** a pointed stone arch in the hall's east wall, open from the start. A torch burns on the landing just inside, so warm light spills across the hall floor and draws players toward it without a hint.
+- **The hidden stair:** a narrow corridor behind the doorway climbs 7 m in 28 steps.
+  - The steps are visual; collision is one smooth ramp (`COL_Stair ramp`), under 31°.
+  - It counts as indoors, blending back out at its top.
+- **The inner court** (generator section *The inner court*): 32 × 11 m on the keep terrace, between the ward halls (moved outward for it).
+  - a blind cloister arcade on the hall's back wall
+  - a well whose whispers loop from the bottom of its shaft (`well.mp3`, positional)
+  - a dead tree and four faceless statues
+  - braziers, and the keep's great oak door in the west portal
+  - A violet spill light high above the well stands in for moonlight falling between the walls.
+- **Ending:** E at the keep door ends the prototype (*"The keep does not open."*).
+- **Dev:** `?open` starts with the gate and the secret door open, for framing interior screenshots. `?calm` turns lightning off for steady brightness measurements. `__teleport(x, z, y?)` moves the player (y = 7 for the court).
 - **Flicker budget:**
   - Fire light and flame shapes stay below about 7 Hz. Faster components, like the 13 Hz and 23 Hz terms used before, read as strobing against nearby walls.
   - Candle flames waver at a fifth of a brazier's amplitude and burn 40% less hot. A dozen pulsing flames near the camera, multiplied by bloom, otherwise flicker the whole frame.
@@ -174,10 +186,13 @@ On macOS the script detects `/Applications/Blender.app/Contents/MacOS/Blender`. 
 | `Torch_*` | Empties that position runtime fire, light and torch sound |
 | `Candle_*` | Empties for small candle flames (clustered into dim lights) |
 | `Shaft_*` | Empties at the lancet windows; runtime moonlight shafts start here |
-| `Lectern` | Empty at the tome; reading it ends the prototype |
+| `Lectern` | Empty at the tome; reading it makes the candles gutter |
+| `KeepDoor` | Empty at the keep's door in the inner court; trying it ends the prototype |
+| `Well` | Empty at the bottom of the court's well; its whisper loop plays from here |
+| `COL_Stair ramp` | The stair's smooth ramp (the steps themselves are visual only) |
 | `Doors` collection | Gate leaves and seal, exported to `doors.glb`. Each part's `door_leaf` property (`left`, `right`, `seal`) becomes a glTF extra that the runtime hinges by |
 | `COL_Sealed gate` | The gate's collision proxy; removed from the octree once the gate opens |
-| Scene property `interior` | Hall bounds `[xMin, xMax, zMin, zMax]` in three.js axes, exported to `level.json` |
+| Scene property `interiors` | Indoor volumes `[xMin, xMax, zMin, zMax, fade]` in three.js axes (`fade` > 0 opens at zMax, < 0 at zMin), exported to `level.json` |
 
 Material names are part of the contract too. `src/surfaces.ts` picks textures by name:
 
@@ -198,6 +213,8 @@ Material names are part of the contract too. `src/surfaces.ts` picks textures by
 
 Use meters in Blender. The export converts Blender Z-up to three.js Y-up, and the playable floor sits at Blender Z = 0. When changing walkable structures, update their **collision proxies as well as their visible geometry**; visual meshes do not become collidable on their own.
 
+**No coplanar faces.** Two overlapping faces in the same plane, facing the same way, z-fight: they shimmer in hatched stripes as the camera moves. Offset touching parts by a few centimetres instead of making them flush. `npm run scene:zfight` lists every such pair in the saved `.blend`, ignoring faces that point straight down. The remaining pairs it reports are hidden: inside walls, under floors, or facing into solid stone.
+
 **Keep collision at least as far out as the visible geometry.** The player capsule has a 0.34 m radius, and the camera sits on its axis. If decoration (wall shafts, jambs, props, a swung-open door) stands proud of a collision proxy, the camera can end up inside it. From inside, a mesh's faces are culled, so the player sees black, hard-edged holes through the world. Standing braziers, candelabra and the open gate leaves therefore have their own proxies, and the hall's wall proxies are inset to clear the shafts.
 
 ## Verify, build and deploy
@@ -214,6 +231,7 @@ Tests load the real exported GLBs and run the real player controller against the
 - grounded spawn
 - the full path to the gate
 - the gate's named collider, and the route through the opened gate into the hall and onto the dais
+- the climb through the east doorway up the hidden stair to the court paving, and the court walls and keep door holding the player
 - parapet collision
 - jump and landing
 - diagonal speed

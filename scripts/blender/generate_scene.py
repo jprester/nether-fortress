@@ -302,7 +302,7 @@ def gothic_window_wall(name, x, z, base, width, height, depth):
 box('Passage floor',(0,-.6,98),(8,1.2,30),group=passage,solid=True)
 for side in [-1,1]:
     box('Passage wall',(side*4.8,3.8,100),(2,9,27),group=passage,solid=True)
-box('Passage roof',(0,7.8,100),(12,1,27),group=passage,solid=True)
+box('Passage roof',(0,7.82,100),(12,1,27.1),group=passage,solid=True)
 box('Passage back',(0,3,113),(10,7,1),group=passage,solid=True)
 for z in [88,97,106]:
     arch('Passage rib',0,0,z,7.5,7,1,passage)
@@ -314,12 +314,12 @@ cliff('Starting outcrop',0,104,-65,23,64)
 box('Bridge deck proxy',(0,-.5,45),(7.2,1,80),collision_mat,collision)
 for index in range(20):
     z=83-index*4
-    box('Bridge module',(0,-.65,z),(8,1.3,3.96),group=bridge)
+    box('Bridge module',(0,-.66,z),(7.98,1.3,3.96),group=bridge)
     for lane in range(4):
         box('Deck paving',(-2.7+lane*1.8,-.025,z+rng.uniform(-.04,.04)),(1.76,.10,3.88),group=bridge)
     for side in [-1,1]:
         box('Parapet',(side*3.95,.75,z),(.65,1.5,3.96),group=bridge)
-        box('Parapet cap',(side*3.95,1.55,z),(.85,.2,3.96),trim,bridge)
+        box('Parapet cap',(side*3.95,1.55,z),(.85,.2,3.92),trim,bridge)
         if index%3==0:
             box('Bridge pier',(side*3.95,1.1,z),(.95,2.2,1),trim,bridge)
             torch(side*3.95,z,2.75,floor=2.2)
@@ -337,8 +337,8 @@ arch('Outer arch',0,0,84,7.3,7,1,passage)
 box('Forecourt',(0,-.65,-9),(26,1.3,28),group=castle,solid=True)
 for side in [-1,1]:
     box('Court parapet',(side*12.6,.7,-9),(.8,1.4,28),group=castle,solid=True)
-    box('Court shoulder',(side*8,-.65,5),(10,1.3,3),group=castle,solid=True)
-    box('Court front wall',(side*8,.7,5),(9,1.4,.7),group=castle,solid=True)
+    box('Court shoulder',(side*8,-.662,5),(9.98,1.3,3),group=castle,solid=True)
+    box('Court front wall',(side*8,.69,5),(9,1.38,.7),group=castle,solid=True)
     for z in [-1,-9,-17]:
         pinnacle('Court post',side*12.6,1.4,z,.8,1.6)
     torch(side*8,-15,2.5,'stand')
@@ -358,7 +358,7 @@ for side in [-1,1]:
         box('Banner sigil',(side*10,y,-22.54),(.5,.5,.04),dark,props)
 
 # Deeply recessed pointed portal: nested archivolts, gable and pinnacles.
-box('Gate lintel',(0,13.3,-26),(12,5,7))
+box('Gate lintel',(0,13.3,-26),(12,5,7.06))
 arch('Main portal',0,0,-22.2,7.8,10,1.5,castle)
 arch('Portal archivolt',0,0,-22.75,9.6,12.6,.8,castle)
 prism('Portal gable',0,15.8,-23.3,12.5,9,1.4,trim)
@@ -400,25 +400,42 @@ to_leaf(seal, 'seal')
 marker('GateSeal',(0,1.5,-23))
 
 # --- The Hall of Arrival: a vaulted antechamber behind the gate -----------------
-HALL_X, HALL_Z0, HALL_Z1, WALL_TOP = 8.4, -23.3, -46.4, 14
-bpy.context.scene['interior'] = [-HALL_X, HALL_X, HALL_Z1, -23.6]   # x min/max, z min/max (three.js)
+HALL_X, HALL_Z0, HALL_Z1, WALL_TOP = 8.4, -23.3, -43.4, 14
+RIBS = [-31, -37, -42.6]
+WINDOWS = [-34, -39.8]            # lancet bays; on the east wall the first one holds the stair doorway
+DOOR_Z, DOOR_W, DOOR_H = -34, 2.2, 4.4   # the open, torchlit doorway to the hidden stair
+DAIS = 3                          # the dais group sits 3 m nearer the gate than its first layout
+COURT_Y, COURT_X, COURT_Z0, COURT_Z1 = 7, 16, HALL_Z1-1.2, -56   # inner court on the keep terrace
+STAIR_X0, STAIR_X1, STAIR_Z0, STAIR_Z1 = HALL_X+1.2, HALL_X+4, -35, -46.6
+bpy.context.scene['interiors'] = [
+    -HALL_X, HALL_X, HALL_Z1, -23.6, 5,                      # hall: x min/max, z min/max, fade (three.js)
+    STAIR_X0, STAIR_X1, STAIR_Z1, -32.4, -1.8,               # hidden stair corridor (open at its top, zMin)
+]
 hall = castle
 hall_length = HALL_Z0 - HALL_Z1
 hall_mid = (HALL_Z0 + HALL_Z1) / 2
 box('Hall floor',(0,-.65,hall_mid),(HALL_X*2+2.4,1.3,hall_length),group=hall,solid=True)
+wall_z0, wall_z1 = -29.5, HALL_Z1
 for side in [-1,1]:
-    wall_x, wall_z0, wall_z1 = side*(HALL_X+.6), -29.5, HALL_Z1
-    # Collision stays one solid slab, inset to clear the wall shafts, rib jambs and capitals
-    # (they stand 0.55 m proud of the wall); the visible west wall has real openings for the lancets.
-    box(f'COL_Hall wall {side}',(side*(HALL_X-.65+1.25),WALL_TOP/2,(wall_z0+wall_z1)/2),(2.5,WALL_TOP,wall_z0-wall_z1),collision_mat,collision)
-    if side > 0:
-        box('Hall wall',(wall_x,WALL_TOP/2,(wall_z0+wall_z1)/2),(1.2,WALL_TOP,wall_z0-wall_z1),group=hall)
-    else:
+    wall_x = side*(HALL_X+.6)
+    col_x, col_w = side*(HALL_X-.65+1.25), 2.5
+    if side < 0:
+        # Collision stays one solid slab, inset to clear the wall shafts, rib jambs and capitals
+        # (they stand 0.55 m proud of the wall); the visible west wall has real openings for the lancets.
+        box('COL_Hall wall west',(col_x,WALL_TOP/2,(wall_z0+wall_z1)/2),(col_w,WALL_TOP,wall_z0-wall_z1),collision_mat,collision)
         box('Hall wall low',(wall_x,2.5,(wall_z0+wall_z1)/2),(1.2,5,wall_z0-wall_z1),group=hall)
         box('Hall wall high',(wall_x,13,(wall_z0+wall_z1)/2),(1.2,2,wall_z0-wall_z1),group=hall)
-        edges = [wall_z0, -34.75+.9, -34.75-.9, -42+.9, -42-.9, wall_z1]
+        edges = [wall_z0] + [e for z in WINDOWS for e in (z+.9, z-.9)] + [wall_z1]
         for a, b in zip(edges[::2], edges[1::2]):
             box('Hall wall pier',(wall_x,8.5,(a+b)/2),(1.2,7,a-b),group=hall)
+    else:
+        # East wall: the stair doorway, walled above it; collision split the same way.
+        d0, d1 = DOOR_Z+DOOR_W/2, DOOR_Z-DOOR_W/2
+        for a, b in [(wall_z0, d0), (d1, wall_z1)]:
+            box('Hall wall',(wall_x,WALL_TOP/2,(a+b)/2),(1.2,WALL_TOP,a-b),group=hall)
+            box('COL_Hall wall east',(col_x,WALL_TOP/2,(a+b)/2),(col_w,WALL_TOP,a-b),collision_mat,collision)
+        box('Hall wall over door',(wall_x,(DOOR_H+WALL_TOP)/2,DOOR_Z),(1.2,WALL_TOP-DOOR_H,DOOR_W),group=hall)
+        box('COL_Hall wall over door',(col_x,(DOOR_H+WALL_TOP)/2,DOOR_Z),(col_w,WALL_TOP-DOOR_H,DOOR_W),collision_mat,collision)
 box('Hall back wall',(0,13,HALL_Z1-.6),(HALL_X*2+2.4,26,1.2),group=hall,solid=True)
 box('Hall front wall',(0,20.2,-30),(HALL_X*2+2.4,12.4,1),group=hall)
 for side in [-1,1]:
@@ -428,60 +445,164 @@ for side in [-1,1]:
     strut('Hall vault',(side*(HALL_X+.2),WALL_TOP-.4),(0,24.6),hall_mid-3.4,.5,hall_length-6.8,stone[2])
 prism('Hall roof',0,WALL_TOP,hall_mid-3.5,HALL_X*2+3.4,12.4,hall_length-6.4,roof,open_bottom=True)
 for side in [-1,1]:
-    for z in [-31.5,-46]:
+    for z in [-31.5,HALL_Z1+.4]:
         pinnacle('Hall pinnacle',side*(HALL_X+1.3),WALL_TOP,z,.8,4.5)
 # Transverse ribs on wall shafts, three bays deep.
-for z in [-31,-38.5,-45.6]:
+for z in RIBS:
     arch('Hall rib',0,0,z,HALL_X*2-1.1,24,.9,hall)
     for side in [-1,1]:
-        box('Hall shaft',(side*(HALL_X-.25),6.5,z),(.6,13,1.1),trim)
+        box('Hall shaft',(side*(HALL_X-.28),6.5,z),(.66,13,1.1),trim)   # 3 cm proud of the rib jambs
         box('Hall capital',(side*(HALL_X-.35),13.1,z),(1,.5,1.4),trim)
         box('Hall base',(side*(HALL_X-.3),.3,z),(1,.6,1.4),trim)
 # Moonlit lancets on the west (left) wall, blind lancets opposite; shafts of light fall from the windows.
-for z in [-34.75,-42]:
+for z in WINDOWS:
     # Leaded glass set halfway into the wall opening; the lattice and transparency come from the runtime material.
     box('Hall lancet',(-HALL_X-.6,8.5,z),(.04,7,1.8),moon_glass)
     box('Hall lancet sill',(-HALL_X+.05,4.9,z),(.5,.25,2.2),trim)
     box('Hall lancet head',(-HALL_X+.05,12.1,z),(.5,.25,2.2),trim)
     for y in [6.8,8.5,10.2]:
         box('Hall lancet bar',(-HALL_X-.55,y,z),(.1,.09,1.8),dark)
-    box('Hall lancet mullion',(-HALL_X-.55,8.5,z),(.1,7,.11),dark)
+    box('Hall lancet mullion',(-HALL_X-.55,8.5,z),(.13,7,.11),dark)
     box('Hall blind lancet',(HALL_X-.03,8.5,z),(.1,7,1.8),dark)
     marker(f'Shaft_{len([o for o in markers.objects if o.name.startswith("Shaft_")]):02d}',(-HALL_X+.2,8.5,z))
+# The stair doorway: stone jambs and a pointed arch, a torch burning just inside on the landing,
+# so warm light spills out across the hall floor and draws the eye.
+for dz in [-1,1]:
+    box('Stair door jamb',(HALL_X+.05,DOOR_H/2,DOOR_Z+dz*(DOOR_W/2+.13)),(.45,DOOR_H,.34),trim)
+for dz in [-1,1]:
+    # The two halves of the pointed arch, springing from the jambs and meeting above the doorway.
+    v0 = (DOOR_Z+dz*(DOOR_W/2+.34), DOOR_H-1.1)
+    v1 = (DOOR_Z, DOOR_H+.35)
+    pts = [(z, y) for z, y in (v0, v1)]
+    v = [(x, y + dy, z) for x in (HALL_X-.2, HALL_X+.35) for (z, y) in pts for dy in (0, .55)]
+    mesh('Stair door arch', v, [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)], trim, castle)
+    # Fill the spandrel between the arch and the square opening with wall stone.
+    s = [(HALL_X-.15, DOOR_H, DOOR_Z+dz*DOOR_W/2), (HALL_X-.15, DOOR_H-1.1+.25, DOOR_Z+dz*DOOR_W/2), (HALL_X-.15, DOOR_H, DOOR_Z+dz*.25)]
+    s += [(x + 1.3, y, z) for x, y, z in s]
+    mesh('Stair door spandrel', s, [(0, 1, 2), (3, 5, 4), (0, 3, 4, 1), (1, 4, 5, 2), (2, 5, 3, 0)], stone[0], castle)
+torch(STAIR_X1-.3, DOOR_Z, 2.5, 'wall', wall_x=STAIR_X1)
 # The inner rose window above the dais.
 cylinder('Inner rose window',(0,18.2,HALL_Z1+.02),3.4,.2,rose_inner,hall,sides=48).rotation_euler.x=math.pi/2
 cylinder('Inner rose ring',(0,18.2,HALL_Z1-.06),3.9,.2,trim,hall,sides=48).rotation_euler.x=math.pi/2
 # Dais, lectern and the tome; candles crowd around it.
-box('Dais step',(0,.09,-42.6),(9,.18,7.6),trim,hall,solid=True)
-box('Dais top',(0,.27,-43.4),(7,.18,6),trim,hall,solid=True)
-box('Lectern pedestal',(0,.86,-43.8),(.7,1.0,.55),trim,hall,solid=True)
-box('Lectern desk top',(0,1.5,-43.75),(1.2,.1,.8),dark)
+box('Dais step',(0,.09,-42.6+DAIS),(9,.18,7.6),trim,hall,solid=True)
+box('Dais top',(0,.27,-43.4+DAIS),(7,.18,6),trim,hall,solid=True)
+box('Lectern pedestal',(0,.86,-43.8+DAIS),(.7,1.0,.55),trim,hall,solid=True)
+box('Lectern desk top',(0,1.5,-43.75+DAIS),(1.2,.1,.8),dark)
 # An open grimoire: leather cover, two thick page blocks rising from the spine, a ribbon bookmark.
 # The page spread texture (public/textures/tome-pages.jpg) is mapped at runtime across both blocks.
-box('Tome cover',(0,1.565,-43.72),(.8,.03,.54),tome_leather)
+box('Tome cover',(0,1.565,-43.72+DAIS),(.8,.03,.54),tome_leather)
 for side in [-1,1]:
-    block = box('Tome pages',(side*.195,1.608,-43.72),(.37,.06,.5),tome_page)
+    block = box('Tome pages',(side*.195,1.608,-43.72+DAIS),(.37,.06,.5),tome_page)
     block.rotation_euler.y = side*.07    # each half lifts toward its fore-edge, dipping at the gutter
-    box('Tome board edge',(side*.4,1.575,-43.72),(.02,.05,.54),tome_leather)
-spine = cylinder('Tome spine',(0,1.56,-43.72),.035,.54,tome_leather,props,sides=8)
+    box('Tome board edge',(side*.4,1.575,-43.72+DAIS),(.02,.05,.54),tome_leather)
+spine = cylinder('Tome spine',(0,1.56,-43.72+DAIS),.035,.54,tome_leather,props,sides=8)
 spine.rotation_euler.x = math.pi/2
-box('Tome ribbon',(.06,1.5,-43.455),(.028,.2,.006),cloth)
-marker('Lectern',(0,1.3,-43.6))
+box('Tome ribbon',(.06,1.5,-43.455+DAIS),(.028,.2,.006),cloth)
+marker('Lectern',(0,1.3,-43.6+DAIS))
 candle_spots = [(-1.3,.36,-42.4,.5),(1.4,.36,-42.6,.42),(-.9,.36,-44.6,.34),(1.1,.36,-44.4,.55),(-2.8,.36,-41.2,.3),(2.6,.36,-41.5,.38),
                 (-.45,1.55,-43.45,.14),(.5,1.55,-43.5,.12)]
 for x, base, z, h in candle_spots:
-    cylinder('Candle',(x,base+h/2,z),.05 if h < .2 else .07,h,wax,props,sides=6)
-    marker(f'Candle_{len([o for o in markers.objects if o.name.startswith("Candle_")]):02d}',(x,base+h+.05,z))
+    cylinder('Candle',(x,base+h/2,z+DAIS),.05 if h < .2 else .07,h,wax,props,sides=6)
+    marker(f'Candle_{len([o for o in markers.objects if o.name.startswith("Candle_")]):02d}',(x,base+h+.05,z+DAIS))
 for side in [-1,1]:
     # Iron candelabra on each side of the dais (solid, like the braziers).
-    box('COL_Candelabrum',(side*3.4,1.6,-44.2),(1.3,3.2,.6),collision_mat,collision)
-    cylinder('Candelabrum stem',(side*3.4,1.2,-44.2),.05,2.4,dark,props)
-    box('Candelabrum arm',(side*3.4,2.35,-44.2),(1.1,.06,.06),dark)
+    box('COL_Candelabrum',(side*3.4,1.6,-44.2+DAIS),(1.3,3.2,.6),collision_mat,collision)
+    cylinder('Candelabrum stem',(side*3.4,1.2,-44.2+DAIS),.05,2.4,dark,props)
+    box('Candelabrum arm',(side*3.4,2.35,-44.2+DAIS),(1.1,.06,.06),dark)
     for dx in [-.5,0,.5]:
-        cylinder('Candle',(side*3.4+dx,2.5,-44.2),.05,.22,wax,props,sides=6)
-        marker(f'Candle_{len([o for o in markers.objects if o.name.startswith("Candle_")]):02d}',(side*3.4+dx,2.66,-44.2))
+        cylinder('Candle',(side*3.4+dx,2.5,-44.2+DAIS),.05,.22,wax,props,sides=6)
+        marker(f'Candle_{len([o for o in markers.objects if o.name.startswith("Candle_")]):02d}',(side*3.4+dx,2.66,-44.2+DAIS))
     # Standing braziers light the hall.
-    torch(side*6.4,-33,2.4,'stand')
+    torch(side*6.4,-36.6,2.4,'stand')
+
+
+def slab_yz(name, x0, x1, a, b, thickness, mat, group=None):
+    """Sloped slab spanning x0..x1, running from (z, y) point a to b (stair ceilings and ramps)."""
+    (za, ya), (zb, yb) = a, b
+    v = [(x, ya, za) for x in (x0, x1)] + [(x, yb, zb) for x in (x0, x1)]
+    v += [(x, y + thickness, z) for (x, y, z) in v]
+    faces = [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)]
+    return mesh(name, v, faces, mat, group or castle)
+
+
+# --- The hidden stair: from the hall's east doorway up to the inner court -----------
+stair_mid_x = (STAIR_X0 + STAIR_X1) / 2
+stair_w = STAIR_X1 - STAIR_X0
+box('Stair landing',(stair_mid_x,-.65,(-32.4+STAIR_Z0)/2),(stair_w,1.3,-32.4-STAIR_Z0),group=hall,solid=True)
+steps = 28
+run = (STAIR_Z0 - STAIR_Z1) / steps
+for k in range(steps):
+    top = COURT_Y * (k + 1) / steps - (.006 if k == steps - 1 else 0)   # last tread just under the court paving
+    box('Stair step',(stair_mid_x,top/2,STAIR_Z0-run*(k+.5)),(stair_w,top,run+.01),trim if k % 2 else stone[1])
+# One smooth ramp under the steps for the capsule; the steps themselves are only visual.
+ramp = slab_yz('COL_Stair ramp',STAIR_X0,STAIR_X1,(STAIR_Z0,-.6),(STAIR_Z1,COURT_Y-.6),.6,collision_mat,collision)
+box('Stair outer wall',(STAIR_X1+.6,6,(-32.4+STAIR_Z1)/2),(1.2,12,-32.4-STAIR_Z1),group=hall,solid=True)
+box('Stair end wall',(stair_mid_x+.6,5,-32.9),(stair_w+1.2,10,1),group=hall,solid=True)
+box('Stair inner wall',(HALL_X+.6,9.6,(COURT_Z0+STAIR_Z1)/2),(1.2,5.2,COURT_Z0-STAIR_Z1),group=hall,solid=True)
+slab_yz('Stair ceiling',STAIR_X0,STAIR_X1,(STAIR_Z0+.6,4.2),(STAIR_Z1,COURT_Y+4.2),.5,stone[2])
+box('Stair ceiling flat',(stair_mid_x,4.45,(-32.4+STAIR_Z0+.6)/2),(stair_w,.5,-32.4-STAIR_Z0-.6),stone[2])
+box('Stair portal lintel',(stair_mid_x,COURT_Y+6.2,STAIR_Z1+.24),(stair_w+1.32,4,.6),trim)
+torch(STAIR_X1-.55,-40.5,COURT_Y*(STAIR_Z0+40.5)/(STAIR_Z0-STAIR_Z1)+2.3,'wall',wall_x=STAIR_X1)
+
+# --- The inner court, on the keep terrace between the ward halls -------------------
+court_mid = (COURT_Z0 + COURT_Z1) / 2
+box('Court paving',(0,COURT_Y/2,(STAIR_Z1+COURT_Z1)/2),(COURT_X*2,COURT_Y,STAIR_Z1-COURT_Z1),group=castle,solid=True)
+for x0, x1 in [(-COURT_X, STAIR_X0), (STAIR_X1, COURT_X)]:
+    box('Court paving front',((x0+x1)/2,COURT_Y/2,(COURT_Z0+STAIR_Z1)/2),(x1-x0,COURT_Y,COURT_Z0-STAIR_Z1),group=castle,solid=True)
+# Walls of the court (collision proxies sit inside the decoration, see README).
+box('COL_Court keep side',(0,COURT_Y+8,COURT_Z1+1.2),(COURT_X*2,16,2.4),collision_mat,collision)
+for side in [-1,1]:
+    box('COL_Court ward side',(side*(COURT_X+.8),COURT_Y+8,court_mid),(2.4,16,COURT_Z0-COURT_Z1),collision_mat,collision)
+box('COL_Court front arcade',((-COURT_X+STAIR_X0)/2,COURT_Y+3,COURT_Z0-.9),(COURT_X+STAIR_X0,6,1.8),collision_mat,collision)
+box('COL_Court front corner',((STAIR_X1+COURT_X)/2,COURT_Y+3,COURT_Z0-.6),(COURT_X-STAIR_X1,6,1.2),collision_mat,collision)
+# Blind cloister arcade on the hall's back wall, facing the court.
+for x in [-12.5,-7.5,-2.5,2.5]:
+    arch('Court arcade',x,COURT_Y,COURT_Z0-.35,3.6,7.5,.7,castle)
+box('Court arcade recess',(-5,COURT_Y+3.6,COURT_Z0-.05),(21,7.2,.1),dark)
+box('Court front corner wall',((STAIR_X1+1.2+COURT_X)/2,COURT_Y+6,COURT_Z0-.6),(COURT_X-STAIR_X1-1.2,12,1.2))
+box('Court front corner wall top',(STAIR_X1+.6,COURT_Y+8.5,COURT_Z0-.6),(1.2,7,1.18))   # above the stair wall (ends at 12 m)
+# The well at the heart of the court.
+well_z = court_mid - .5
+cylinder('Well ring',(0,COURT_Y+.5,well_z),1.55,1,trim,castle,sides=18)
+cylinder('Well lip',(0,COURT_Y+1.05,well_z),1.7,.14,trim,castle,sides=18)
+cylinder('Well dark',(0,COURT_Y+.98,well_z),1.28,.02,dark,castle,sides=18)
+for dx in [-1,1]:
+    box('Well post',(dx*1.65,COURT_Y+1.8,well_z),(.22,3.6,.22),oak)
+box('Well beam',(0,COURT_Y+3.5,well_z),(3.7,.24,.24),oak)
+cylinder('Well chain',(0,COURT_Y+2.4,well_z),.03,2.2,dark,props,sides=4)
+box('COL_Well',(0,COURT_Y+.8,well_z),(3.6,1.6,3.4),collision_mat,collision)
+marker('Well',(0,COURT_Y-3,well_z))
+# A dead tree in the west corner, branches clawing at the sky.
+tree_x, tree_z = -11.5, court_mid - 2.5
+cylinder('Dead trunk',(tree_x,COURT_Y+2.6,tree_z),.32,5.2,oak,castle,top=.18,sides=7)
+for a, b in [((0,3.6),(-1.8,5.6)), ((0,4.4),(1.5,6.4)), ((-1.2,5.0),(-2.4,6.1)), ((.8,5.6),(1.0,7.2)), ((0,5.0),(.3,6.8))]:
+    strut('Dead branch',(tree_x+a[0],COURT_Y+a[1]),(tree_x+b[0],COURT_Y+b[1]),tree_z+(a[0]-b[0])*.2,.16,.16,oak)
+box('COL_Dead tree',(tree_x,COURT_Y+2,tree_z),(1,4,1),collision_mat,collision)
+# Faceless statues along the ward walls: hooded robes, heads worn smooth.
+for side in [-1,1]:
+    for z in [court_mid+2.2, court_mid-3.4]:
+        sx = side*(COURT_X-1.4)
+        box('Statue plinth',(sx,COURT_Y+.6,z),(1.4,1.2,1.4),trim)
+        cylinder('Statue robe',(sx,COURT_Y+2.5,z),.6,2.6,trim,castle,top=.34,sides=10)
+        cylinder('Statue hood',(sx,COURT_Y+4.05,z),.42,.8,trim,castle,top=.08,sides=10)
+        box('Statue face',(sx-side*.3,COURT_Y+3.85,z),(.08,.42,.3),dark)
+        box('COL_Statue',(sx,COURT_Y+2.2,z),(1.6,4.4,1.6),collision_mat,collision)
+# The keep's great door in the west portal, and braziers flanking it.
+door_z = -56.15
+box('Keep door',(0,COURT_Y+6.6,door_z),(7.6,13.2,.4),oak)
+for y in [2.5,6.6,10.7]:
+    box('Keep door strap',(0,COURT_Y+y,door_z+.25),(7.4,.35,.1),dark)
+    for k in range(13):
+        box('Keep door stud',(-3.3+k*.55,COURT_Y+y,door_z+.31),(.12,.12,.08),dark)
+box('Keep door seam',(0,COURT_Y+6.6,door_z+.24),(.1,13.2,.06),dark)
+for dx in [-.5,.5]:
+    cylinder('Keep door ring',(dx,COURT_Y+4.2,door_z+.33),.28,.06,dark,props,sides=12).rotation_euler.x=math.pi/2
+marker('KeepDoor',(0,COURT_Y+1.5,door_z))
+for side in [-1,1]:
+    torch(side*5.6,COURT_Z1+3.6,COURT_Y+2.3,'stand',floor=COURT_Y)
+    # Braziers before the cloister arcade light the court's near side.
+    torch(side*7.2 - (3 if side > 0 else 0),COURT_Z0-2.4,COURT_Y+2.3,'stand',floor=COURT_Y)
 
 cliff('Fortress bedrock',0,-52,-80,49,78)
 for side in [-1,1]:
@@ -497,13 +618,12 @@ for side in [-1,1]:
     for i,z in enumerate([-30,-40,-50]):
         gothic_tower('Flanking tower',side*(31+i*1.5),z,12,15+i*5,4.4,spire=10+i*4)
     # Inner ward halls stepping up toward the keep.
-    gothic_window_wall('Inner ward hall',side*19,-48,7,12,23,14)
+    gothic_window_wall('Inner ward hall',side*(COURT_X+6),-48,7,12,23,14)
     gothic_tower('Ward spire',side*24,-58,18,30,5.2,spire=22)
     gothic_tower('Lesser spire',side*36,-68,8,34,4.2,spire=18)
     gothic_tower('High rear spire',side*9,-86,30,40,4.5,spire=24)
 
-box('Keep terrace',(0,-16,-66),(46,46,38))
-battlements('Terrace merlon',-22,22,7,-47.4,.7,spacing=2.2)
+box('Keep terrace',(0,-16.03,-66),(46,46,38))   # top 3 cm under the court paving (no z-fighting)
 
 # The cathedral keep: a black west front with twin towers, rose window and crown spire.
 box('Cathedral nave',(0,31,-72),(22,48,30))
@@ -512,7 +632,7 @@ prism('Nave roof',0,55,-72,23.5,15,31,roof)
 prism('West gable',0,53,-56.6,17,14,1.6,trim)
 needle('West gable finial',0,67,-56.6,.5,6,trim,4)
 for x in [-5,5]:
-    pinnacle('West front pinnacle',x,53,-56.2,.8,7)
+    pinnacle('West front pinnacle',x,53,-56.14,.8,7)
 arch('West portal',0,7,-55.9,8,24,1.6,castle)
 box('West portal recess',(0,17,-56.3),(8,20,.2),dark)
 lancets('West portal tracery',-3.6,3.6,10,24,-56.15,1.8,4.2,.45,3.2)
@@ -546,7 +666,7 @@ arch('Sky bridge',25.5,4,-59,13,34,3,castle)
 box('Sky bridge deck',(25.5,39.5,-59),(15,1.4,3.4),trim)
 battlements('Sky bridge merlon',18.5,32,40.2,-57.4,.4,spacing=1.4)
 gothic_tower('Gallows tower',-34,-52,0,52,5,spire=26)
-arch('Low bridge',-26,0,-55,10,26,2.6,castle)
+arch('Low bridge',-26.06,0,-55,10,26,2.6,castle)
 box('Low bridge deck',(-26,27,-55),(11,1.2,3),trim)
 
 # Ruined towers rising out of the abyss on either side of the crossing.

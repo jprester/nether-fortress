@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const mode = process.argv[2] ?? 'export';
-if (!['generate', 'export', 'watch'].includes(mode)) {
-  console.error('Usage: node scripts/scene.mjs generate|export|watch');
+if (!['generate', 'export', 'watch', 'zfight'].includes(mode)) {
+  console.error('Usage: node scripts/scene.mjs generate|export|watch|zfight');
   process.exit(1);
 }
 const blender = process.env.BLENDER_BIN || (existsSync('/Applications/Blender.app/Contents/MacOS/Blender')
@@ -20,7 +20,8 @@ async function run(action) {
   if (action !== 'generate' && !existsSync(blend)) throw new Error('No Blender scene yet. Run npm run scene:generate first.');
   const args = ['--background', '--factory-startup'];
   if (action !== 'generate') args.push(blend);
-  args.push('--python-exit-code', '1', '--python', resolve(root, `scripts/blender/${action === 'generate' ? 'generate_scene' : 'export_scene'}.py`), '--', '--project-root', root);
+  const script = { generate: 'generate_scene', export: 'export_scene', zfight: 'find_zfighting' }[action];
+  args.push('--python-exit-code', '1', '--python', resolve(root, `scripts/blender/${script}.py`), '--', '--project-root', root);
   await new Promise((ok, fail) => {
     child = spawn(blender, args, { cwd: root, stdio: 'inherit', env: { ...process.env, BLENDER_USER_CONFIG: config } });
     child.on('error', fail);

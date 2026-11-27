@@ -16,6 +16,8 @@ export class Player {
   private readonly right = new Vector3();
   private readonly direction = new Vector3();
   private readonly movement = new Vector3();
+  private readonly probe = new Capsule();
+  private readonly down = new Vector3(0, -.04, 0);
   constructor(readonly camera: PerspectiveCamera, readonly world: Octree) {
     camera.rotation.order = 'YXZ';
   }
@@ -62,6 +64,16 @@ export class Player {
       const intoSurface = this.velocity.dot(hit.normal);
       if (intoSurface < 0) this.velocity.addScaledVector(hit.normal, -intoSurface);
       this.body.translate(hit.normal.multiplyScalar(hit.depth + .00001));
+    }
+    // The octree returns the combined push of every overlapping triangle, so pressed against a
+    // wall it points mostly sideways and the floor goes unnoticed (and the removed push can leave a
+    // tiny upward velocity). A short downward probe settles whether we are standing on something;
+    // a real jump (6.3 m/s up) is never mistaken for it.
+    if (!this.grounded && this.velocity.y < 1) {
+      this.probe.copy(this.body);
+      this.probe.translate(this.down);
+      const floor = this.world.capsuleIntersect(this.probe);
+      if (floor && floor.normal.y > .5) this.grounded = true;
     }
     this.syncCamera();
   }

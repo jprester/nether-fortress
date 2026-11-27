@@ -129,7 +129,7 @@ test('with the gate open the route continues into the hall and up onto the dais'
   for (let i = 0; i < 12 * 120; i++) { p.update(1 / 120); lowest = Math.min(lowest, p.body.start.y); }
   assert.ok(lowest > .3, `Fell through the hall floor: y=${lowest}`);
   // Stopped by the lectern on the dais, having climbed the two steps.
-  assert.ok(p.body.end.z < -41 && p.body.end.z > -43.6, `Stopped at z=${p.body.end.z}`);
+  assert.ok(p.body.end.z < -38.5 && p.body.end.z > -40.6, `Stopped at z=${p.body.end.z}`);
   assert.ok(p.body.start.y > .34 + .3, `Did not climb the dais: y=${p.body.start.y}`);
   assert.ok(level.lectern && Math.abs(level.lectern[2] - p.body.end.z) < 3, 'Lectern marker is not where the route ends');
 });
@@ -149,4 +149,42 @@ test('standing braziers and candelabra are solid, so the camera never ends up in
   const p = makePlayer([4, 0, -15]);
   p.keys.add('KeyD'); simulate(p, 3);
   assert.ok(p.body.end.x < 8 - .45 - .3, `Walked into the brazier: x=${p.body.end.x}`);
+});
+
+function worldWithout(...patterns) {
+  // The octree the game builds once proxies are lifted (the opened gate).
+  const scene = colliders.scene.clone();
+  const lifted = [];
+  scene.traverse((o) => { if (o.isMesh && patterns.some((p) => o.name.includes(p))) lifted.push(o); });
+  lifted.forEach((o) => o.removeFromParent());
+  scene.updateMatrixWorld(true);
+  return new Octree().fromGraphNode(scene);
+}
+
+test('through the east doorway, the stair climbs to the inner court', () => {
+  const p = new Player(new PerspectiveCamera(), worldWithout('Sealed'));
+  p.reset([5, 0, -34]); simulate(p, .5);
+  p.yaw = -Math.PI / 2; p.keys.add('KeyW'); simulate(p, 2.2);      // through the doorway onto the landing
+  assert.ok(p.body.end.x > 9.8 && p.body.end.x < 12.2, `Not on the stair landing: x=${p.body.end.x}`);
+  p.keys.clear(); p.yaw = 0; p.keys.add('KeyW');                     // up the stair toward the keep
+  let lowest = Infinity;
+  for (let i = 0; i < 6 * 120; i++) { p.update(1 / 120); lowest = Math.min(lowest, p.body.start.y); }
+  assert.ok(lowest > .3, `Fell through the stair: y=${lowest}`);
+  assert.ok(p.grounded, 'Not standing at the top of the stair');
+  assert.ok(Math.abs(p.body.start.y - (7 + .34)) < .1, `Not on the court paving: y=${p.body.start.y}`);
+  assert.ok(p.body.end.z < -47, `Did not reach the court: z=${p.body.end.z}`);
+});
+
+test('the inner court is walled in, and the keep door bars the way', () => {
+  const open = worldWithout('Sealed');
+  const p = new Player(new PerspectiveCamera(), open);
+  p.reset([5, 7, -49]); simulate(p, .5);
+  p.keys.add('KeyW'); simulate(p, 4);
+  assert.ok(p.body.end.z > -53.7 && p.body.end.z < -52.5, `Keep door did not stop the player: z=${p.body.end.z}`);
+  assert.ok(level.keepDoor && Math.abs(level.keepDoor[2] - p.body.end.z) < 4.2, 'Keep door marker out of reach');
+  const q = new Player(new PerspectiveCamera(), open);
+  q.reset([0, 7, -48]); simulate(q, .5);
+  q.yaw = -Math.PI / 2; q.keys.add('KeyW'); simulate(q, 5);
+  // Stopped by a statue or the ward wall, still standing on the court paving.
+  assert.ok(q.body.end.x < 15.6 && q.body.start.y > 7.2, `Left the court sideways: x=${q.body.end.x}`);
 });

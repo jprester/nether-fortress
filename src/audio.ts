@@ -5,7 +5,7 @@ import { Vector3 as V3 } from 'three';
  * Generated soundscape (Stable Audio 3, files in public/audio): wind, spatial torch fire,
  * footsteps, distant moans, thunder and a very quiet dark-ambient bed.
  */
-const FILES = ['wind', 'torch', 'music', 'steps', 'seal', 'moan-1', 'moan-2', 'thunder-1', 'thunder-2', 'door', 'hall'] as const;
+const FILES = ['wind', 'torch', 'music', 'steps', 'seal', 'moan-1', 'moan-2', 'thunder-1', 'thunder-2', 'door', 'hall', 'well'] as const;
 type Sound = typeof FILES[number];
 const STEP_SLOT = .6, STEP_COUNT = 10;
 
@@ -26,10 +26,29 @@ export class AtmosphereAudio {
   private loading?: Promise<void>;
   private torches: Vector3[] = [];
   private torchesStarted = false;
+  private wellPosition?: Vector3;
+  private wellStarted = false;
   private nextMoan = 0;
   private lastStep = -1;
   private readonly forward = new V3();
   enabled = true;
+
+  /** Whispers rise from the well: one looping source at the bottom of the shaft. */
+  setWell(position: Vector3) { this.wellPosition = position; this.startWell(); }
+
+  private startWell() {
+    const ctx = this.context;
+    if (!ctx || this.wellStarted || !this.buffers.has('well') || !this.wellPosition) return;
+    this.wellStarted = true;
+    const p = this.wellPosition;
+    const panner = new PannerNode(ctx, {
+      panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 2.2, rolloffFactor: 1.8, maxDistance: 80,
+      positionX: p.x, positionY: p.y, positionZ: p.z,
+    });
+    panner.connect(this.ambienceBus!);
+    panner.connect(this.reverb!);
+    this.loopSource('well', .9, panner);
+  }
 
   /** Torch positions get one looping, spatialized fire source each once sound is on. */
   setTorches(positions: Vector3[]) { this.torches = positions; this.startTorches(); }
@@ -112,6 +131,7 @@ export class AtmosphereAudio {
     music?.gain.setTargetAtTime(.22, ctx.currentTime + 2, 8);
     this.nextMoan = ctx.currentTime + 12 + Math.random() * 15;
     this.startTorches();
+    this.startWell();
   }
 
   private startTorches() {

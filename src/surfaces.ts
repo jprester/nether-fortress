@@ -31,7 +31,7 @@ export function fortressSurfaces(anisotropy: number) {
     const geometry = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
     const positions = geometry.getAttribute('position');
     const uv = new Float32Array(positions.count * 2);
-    const a = new Vector3(), b = new Vector3(), c = new Vector3();
+    const a = new Vector3(), b = new Vector3(), c = new Vector3(), across = new Vector3(), up = new Vector3();
     let groupStart = 0, previous = -1;
     const materials: MeshStandardMaterial[] = [];
     for (const kind of family === 'masonry' ? ['masonry','paving'] : [family]) {
@@ -78,14 +78,20 @@ export function fortressSurfaces(anisotropy: number) {
       const n=b.sub(a).cross(c.sub(a)).normalize();
       const top=Math.abs(n.y)>.68;
       indices[top && family==='masonry' ? 1 : 0].push(i,i+1,i+2);
+      // Lay the texture along the face itself: "across" runs horizontally on the face, "up" follows its
+      // slope. Walls and floors map as before; sloped faces (vaults, roof undersides, buttresses) no
+      // longer stretch the stone into streaks.
+      across.set(n.z, 0, -n.x);
+      if (across.lengthSq() < 1e-6) across.set(1, 0, 0); else across.normalize();
+      up.crossVectors(n, across);
       for(let j=i;j<i+3;j++) {
         const p=a.fromBufferAttribute(positions,j);
         // Eight meters of quilted scanned stone. Offset courses by facade depth.
         const wall = family === 'masonry' && !top;
         const scale = wall ? 5 : top && family === 'masonry' ? 3.5 : 3;
-        uv[j*2]=(top?p.x:Math.abs(n.x)>Math.abs(n.z)?-p.z*Math.sign(n.x):p.x*Math.sign(n.z))/scale;
+        uv[j*2]=(top?p.x:p.dot(across))/scale;
         if (wall) uv[j*2] += (Math.abs(n.x) > Math.abs(n.z) ? p.x : p.z) * 0.021;
-        uv[j*2+1]=(top?-p.z:p.y)/scale;
+        uv[j*2+1]=(top?-p.z:p.dot(up))/scale;
       }
     }
     geometry.clearGroups();

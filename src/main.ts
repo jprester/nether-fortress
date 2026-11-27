@@ -12,7 +12,8 @@ import { MOON_DIRECTION, createEmbers, createEnvironment, createFires, createMis
 
 type Level = {
   spawn: number[]; end: number[]; torches: number[][]; units: string;
-  candles?: number[][]; shafts?: number[][]; lectern?: number[]; interior?: number[];
+  candles?: number[][]; shafts?: number[][]; lectern?: number[]; interiors?: number[][];
+  keepDoor?: number[]; well?: number[];
 };
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const canvas = $<HTMLCanvasElement>('#world');
@@ -74,10 +75,14 @@ moonlight.castShadow = true;
 moonlight.shadow.mapSize.set(2048, 2048);
 Object.assign(moonlight.shadow.camera, { left: -90, right: 90, top: 110, bottom: -110, near: 1, far: 340 });
 moonlight.shadow.bias = -.0005;
-moonlight.shadow.normalBias = .08;
+// Generous normal bias: the dense, smooth terrain otherwise shows dotted shadow acne at grazing light.
+moonlight.shadow.normalBias = .2;
 scene.add(moonlight, moonlight.target);
 // Moonlight scattering off the hall's walls, felt only once the player is inside.
 const hallBounce = new THREE.PointLight('#7a68d4', 0, 26, 1.2);
+// Moonlight spilling down between the inner court's tall walls (positioned from the well marker).
+const courtSpill = new THREE.PointLight('#8270d8', 0, 42, 1.1);
+scene.add(courtSpill);
 hallBounce.position.set(-4, 12, -38);
 scene.add(hallBounce);
 const frontFill = new THREE.DirectionalLight('#7b6cb4', .95);
@@ -119,6 +124,10 @@ let showStats = false;
 let nearGate = false;
 let nearLectern = false;
 let gate: ReturnType<typeof createGate> | undefined;
+let tomeRead = false;
+let tomeReadAt = -1;
+let nearKeepDoor = false;
+const keepDoorPosition = new THREE.Vector3();
 let shafts: ReturnType<typeof createShafts> | undefined;
 let colliderRoot: THREE.Object3D | undefined;
 let gateCollider: THREE.Object3D | undefined;
@@ -166,13 +175,24 @@ function begin(drag = false) {
   if (drag) notify('Click and drag to look around. WASD to move. Escape to pause.');
 }
 /** Rebuild collision; once the gate opens its proxy is left out so the player can walk through. */
-function rebuildWorld(blocking: boolean) {
+function rebuildWorld(gateBlocks: boolean) {
   if (!colliderRoot) return;
-  gateBlocking = blocking;
-  if (!blocking) gateCollider?.removeFromParent();
+  gateBlocking = gateBlocks;
+  // A lifted proxy is detached while the octree is built, then put back for the next rebuild.
+  const lifted = [!gateBlocks && gateCollider].filter(Boolean) as THREE.Object3D[];
+  lifted.forEach((o) => o.removeFromParent());
   world.clear();
   world.fromGraphNode(colliderRoot);
-  if (!blocking && gateCollider) colliderRoot.add(gateCollider);
+  lifted.forEach((o) => colliderRoot!.add(o));
+}
+/** The tome reads you back: the candles gutter, and the hall seems to notice you. */
+function readTome() {
+  if (tomeRead) return;
+  tomeRead = true;
+  tomeReadAt = performance.now() / 1000;
+  audio.seal();
+  notify('The words crawl across the page, and the candles bow. It knows your name now.');
+  $('#footer-note').textContent = 'FIND THE WAY INTO THE KEEP';
 }
 function openGate() {
   if (!gate?.sealed) return;
@@ -184,6 +204,8 @@ function openGate() {
 function reset() {
   player.reset(level.spawn);
   gate?.close();
+  tomeRead = false;
+  tomeReadAt = -1;
   if (!gateBlocking) rebuildWorld(true);
   completed = false;
   document.body.classList.remove('complete');
@@ -194,8 +216,8 @@ function finish() {
   completed = true;
   active = false;
   audio.seal();
-  title.innerHTML = 'Some knowledge<br /><em>reads you back.</em>';
-  description.innerHTML = 'The tome is warm beneath your hand.<br />The journey ends here. For now.';
+  title.innerHTML = 'The keep<br /><em>does not open.</em>';
+  description.innerHTML = 'It is barred from within, and something on the other side shifts its weight.<br />The journey ends here. For now.';
   $('#enter-label').textContent = 'Walk the path again';
   status.textContent = 'The approach · Exploration complete';
   document.body.classList.add('complete');
@@ -230,7 +252,8 @@ document.addEventListener('keydown', (event) => {
   if (event.code === 'Space' && !event.repeat) player.jump();
   if (event.code === 'KeyR') { reset(); notify('Returned to the passage.'); }
   if (event.code === 'KeyE' && nearGate) openGate();
-  else if (event.code === 'KeyE' && nearLectern) finish();
+  else if (event.code === 'KeyE' && nearLectern) readTome();
+  else if (event.code === 'KeyE' && nearKeepDoor) finish();
 });
 document.addEventListener('keyup', (event) => player.keys.delete(event.code));
 window.addEventListener('blur', () => { player.clearInput(); if (active) { document.exitPointerLock(); pause(); } });
@@ -329,10 +352,19 @@ async function load() {
     scene.add(gate.group);
     colliders.scene.updateMatrixWorld(true);
     colliderRoot = colliders.scene;
-    colliderRoot.traverse((object) => { if (object.name.includes('Sealed')) gateCollider = object; });
+    colliderRoot.traverse((object) => {
+      if (object.name.includes('Sealed')) gateCollider = object;
+    });
     rebuildWorld(true);
     gatePosition.fromArray(level.end);
     if (level.lectern) lecternPosition.fromArray(level.lectern);
+    if (level.keepDoor) keepDoorPosition.fromArray(level.keepDoor);
+    if (level.well) {
+      audio.setWell(new THREE.Vector3().fromArray(level.well));
+      courtSpill.position.fromArray(level.well).setY(level.well[1] + 26);
+      courtSpill.intensity = 140;
+    }
+    // Dev framing: ?open starts with the gate open.
     if (import.meta.env.DEV && params.has('open')) { gate.open(true); gate.update(0); rebuildWorld(false); }
     player.reset(level.spawn);
     const firePositions = level.torches.map((p) => new THREE.Vector3().fromArray(p));
@@ -382,7 +414,10 @@ function assignTorchLights(view: THREE.Camera, time: number) {
   lights.forEach((light, slot) => {
     const index = torchOrder[slot];
     if (index === undefined) { light.intensity = 0; return; }
-    const strength = torchStrength[index] ?? 1;
+    // After the tome is read, the candles gutter for a few seconds, then slowly recover.
+    const since = tomeReadAt < 0 ? 99 : time - tomeReadAt;
+    const gutter = since < 6 ? .25 + .75 * THREE.MathUtils.smoothstep(since, 1.5, 6) : 1;
+    const strength = (torchStrength[index] ?? 1) * ((torchStrength[index] ?? 1) < 1 ? gutter : 1);
     // Candle clusters light from above their flames, so nothing right beside them gets a hot spot.
     light.position.copy(torchPositions[index]).y += strength >= 1 ? .5 : 1.1;
     light.distance = 13 * Math.sqrt(strength);
@@ -411,7 +446,7 @@ function animate(now: number) {
   lastLightning = lightning;
   // Indoors the sky light fades: the hall is lit by fire, candles and the moonlit windows.
   const viewNow = started ? camera : preview;
-  indoors = THREE.MathUtils.lerp(indoors, interiorAmount(level?.interior, viewNow.position), Math.min(dt * 3, 1));
+  indoors = THREE.MathUtils.lerp(indoors, interiorAmount(level?.interiors, viewNow.position), Math.min(dt * 3, 1));
   hemisphere.intensity = (1.15 + lightning * 1.6) * (1 - indoors * .55);
   frontFill.intensity = (.95 + lightning * 1.2) * (1 - indoors * .75);
   moonlight.intensity = 2.2 * (1 - indoors * .6);
@@ -443,12 +478,16 @@ function animate(now: number) {
     toGate.copy(lecternPosition).sub(camera.position).setY(0);
     const reach = toGate.length();
     facing.setY(0).normalize();
-    nearLectern = !!level.lectern && !gate?.sealed && reach < 2.6 && (reach < .8 || toGate.normalize().dot(facing) > .5);
-    prompt.hidden = !nearGate && !nearLectern;
-    const promptText = nearGate ? 'Break the seal' : 'Read the tome';
+    nearLectern = !!level.lectern && !gate?.sealed && !tomeRead && reach < 2.6 && (reach < .8 || toGate.normalize().dot(facing) > .5);
+    toGate.copy(keepDoorPosition).sub(camera.position).setY(0);
+    const doorReach = toGate.length();
+    nearKeepDoor = !!level.keepDoor && doorReach < 4.2 && toGate.normalize().dot(facing) > .6;
+    prompt.hidden = !nearGate && !nearLectern && !nearKeepDoor;
+    const promptText = nearGate ? 'Break the seal' : nearLectern ? 'Read the tome' : 'Try the door';
     if (prompt.dataset.text !== promptText) { prompt.dataset.text = promptText; prompt.innerHTML = `<kbd>E</kbd> ${promptText}`; }
     const z = player.body.end.z;
-    $('#location-name').textContent = z > 85 ? 'The forgotten passage' : z > 69 ? 'The outer gatehouse' : z > 6 ? 'The crossing' : z > -14 ? 'The silent forecourt' : z > -24 ? (gate?.sealed ? 'The sealed gate' : 'The open gate') : 'The hall of arrival';
+    $('#location-name').textContent = z > 85 ? 'The forgotten passage' : z > 69 ? 'The outer gatehouse' : z > 6 ? 'The crossing' : z > -14 ? 'The silent forecourt' : z > -24 ? (gate?.sealed ? 'The sealed gate' : 'The open gate')
+      : player.body.start.y > 5.5 && z < -44.6 ? 'The inner court' : player.body.end.x > 9.4 ? 'The hidden stair' : 'The hall of arrival';
   }
   const view = started ? camera : preview;
   // Wind is strongest out on the open bridge, muffled inside the passage.
@@ -469,13 +508,13 @@ requestAnimationFrame(animate);
 
 // Read-only diagnostics for QA. Gameplay still uses real keyboard and mouse input.
 Object.defineProperty(window, '__fortress', { get: () => ({
-  ready, active, started, completed, nearGate, nearLectern, fps, gateOpen: !gate?.sealed, indoors,
+  ready, active, started, completed, nearGate, nearLectern, nearKeepDoor, tomeRead, fps, gateOpen: !gate?.sealed, indoors,
   player: { position: player.body.end.toArray(), grounded: player.grounded },
   draws: renderer.info.render.calls, triangles: renderer.info.render.triangles,
 }) });
 
 // Dev-only GPU benchmark: renders frames back-to-back, waiting for the GPU each time.
-if (import.meta.env.DEV) Object.assign(window, { __teleport: (x: number, z: number) => { player.reset([x, 0, z]); }, __bench: (frames = 60, part = 'all') => {
+if (import.meta.env.DEV) Object.assign(window, { __teleport: (x: number, z: number, y = 0) => { player.reset([x, y, z]); }, __bench: (frames = 60, part = 'all') => {
   const gl = renderer.getContext();
   const view = started ? camera : preview;
   const saved = { bloom: post.bloom.enabled, shadows: renderer.shadowMap.enabled };

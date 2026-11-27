@@ -122,10 +122,13 @@ def export(root):
     data = {'spawn': marker('PlayerSpawn'), 'end': marker('GateSeal'), 'torches': markers('Torch_'),
             'candles': markers('Candle_'), 'shafts': markers('Shaft_'),
             'units': 'meters', 'source': 'scenes/nether-fortress.blend'}
-    if bpy.data.objects.get('Lectern'):
-        data['lectern'] = marker('Lectern')
-    if 'interior' in bpy.context.scene:
-        data['interior'] = list(bpy.context.scene['interior'])
+    for name, key in [('Lectern', 'lectern'), ('KeepDoor', 'keepDoor'), ('Well', 'well')]:
+        if bpy.data.objects.get(name):
+            data[key] = marker(name)
+    if 'interiors' in bpy.context.scene:
+        # Flat [xMin, xMax, zMin, zMax, fade] groups of five -> one list per interior volume.
+        flat = list(bpy.context.scene['interiors'])
+        data['interiors'] = [flat[i:i + 5] for i in range(0, len(flat), 5)]
     staging = out / 'level.exporting.json'
     staging.write_text(json.dumps(data, indent=2) + '\n')
     os.replace(staging, out / 'level.json')

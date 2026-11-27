@@ -66,13 +66,22 @@ export function createGate(doors: THREE.Object3D, surface: (mesh: THREE.Mesh) =>
   };
 }
 
-/** How far the camera is inside the hall, 0 outdoors .. 1 indoors, eased across the gate passage. */
-export function interiorAmount(bounds: number[] | undefined, position: THREE.Vector3) {
-  if (!bounds) return 0;
-  const [xMin, xMax, zMin, zMax] = bounds;
-  const across = THREE.MathUtils.smoothstep(position.x, xMin - 1.5, xMin + .5) * (1 - THREE.MathUtils.smoothstep(position.x, xMax - .5, xMax + 1.5));
-  const depth = 1 - THREE.MathUtils.smoothstep(position.z, zMax - 6, zMax + 1);
-  return across * depth * (position.z > zMin - 2 ? 1 : 0);
+/**
+ * How far the camera is indoors, 0 .. 1. Each volume is [xMin, xMax, zMin, zMax, fade]: the blend eases
+ * in over |fade| metres from the volume's one open end in z (positive: the zMax end, like the hall's gate
+ * passage; negative: the zMin end, like the stair's top), and over ~2 m across x (the stair's doorway).
+ */
+export function interiorAmount(volumes: number[][] | undefined, position: THREE.Vector3) {
+  if (!volumes) return 0;
+  let amount = 0;
+  for (const [xMin, xMax, zMin, zMax, fade] of volumes) {
+    const dx = Math.min(position.x - xMin, xMax - position.x);
+    const open = fade > 0 ? zMax - position.z : position.z - zMin;
+    const closed = fade > 0 ? position.z - zMin : zMax - position.z;
+    const depth = THREE.MathUtils.smoothstep(open, -1, Math.abs(fade)) * (closed > -1 ? 1 : 0);
+    amount = Math.max(amount, THREE.MathUtils.smoothstep(dx, -1.5, .5) * depth);
+  }
+  return amount;
 }
 
 /** Shafts of violet moonlight falling from the lancet windows, with dust drifting through them. */

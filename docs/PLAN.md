@@ -54,6 +54,7 @@ Live at https://www.jankoprester.com/nether-fortress/. It is a short walk from t
 - [x] Project renamed to Nether Fortress, including the `.blend` files.
 - [x] The gate opens: the seal flares and breaks, the oak leaves grind open, and the collision lifts.
 - [x] The Hall of Arrival: a vaulted antechamber with moonlight shafts, an inner rose window, a candlelit dais and a lectern with a tome. It has its own indoor lighting and sound, and reading the tome ends the prototype.
+- [x] A torchlit doorway in the hall's east wall (open from the start, so players find it without a hint) leads up a hidden stair to the inner court: cloister arcade, whispering well, dead tree, faceless statues, and the keep's great door, which ends the prototype for now.
 - [x] Enclosing mountain ranges: two hazy rings of ridged peaks, with dips that keep the moon and crescent world visible.
 - [x] Detailed rocks: welded, subdivided, displaced and decimated cliffs, textured triplanarly. Shipped as a Draco-compressed `terrain.glb` (~0.9 MB).
 
@@ -67,9 +68,10 @@ Live at https://www.jankoprester.com/nether-fortress/. It is a short walk from t
    - a lean or peek
    - quieter footsteps on different surfaces
    - a crouch that is quieter and slower
-3. **Beyond the Hall of Arrival.** The hall currently ends at the dais. Natural continuations:
-   - A door or stair behind the dais up into the cathedral nave inside the keep. It is already the largest volume in the silhouette.
-   - The tome as the first story beat: a journal page, a voice, or the world changing after it is read, instead of ending the prototype.
+3. **Into the keep.** The inner court ends at the keep's barred great door. Natural continuations:
+   - What opens it: an object found elsewhere (the well? the ward halls?), or something the tome set in motion.
+   - The cathedral nave inside the keep, the largest volume in the silhouette.
+   - What the tome actually said: a journal entry or a voice, so reading it is a story beat as well as a key.
 4. **An intro moment.** A short arrival sequence: a slow camera drift over the abyss to the passage, the music swelling, a line of narration or a journal entry setting up the apprentice's purpose.
 
 ### Later

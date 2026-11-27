@@ -12,8 +12,8 @@ if (!['generate', 'export', 'watch'].includes(mode)) {
 }
 const blender = process.env.BLENDER_BIN || (existsSync('/Applications/Blender.app/Contents/MacOS/Blender')
   ? '/Applications/Blender.app/Contents/MacOS/Blender' : 'blender');
-const blend = resolve(root, 'scenes/dark-fortress.blend');
-const config = resolve(tmpdir(), 'dark-fortress-blender');
+const blend = resolve(root, 'scenes/nether-fortress.blend');
+const config = resolve(tmpdir(), 'nether-fortress-blender');
 mkdirSync(config, { recursive: true });
 let child;
 async function run(action) {
@@ -32,7 +32,7 @@ try {
   if (mode !== 'watch') await run(mode);
   else {
     await run('export');
-    console.log('\nWatching scenes/dark-fortress.blend. Save in Blender to update the browser.');
+    console.log('\nWatching scenes/nether-fortress.blend. Save in Blender to update the browser.');
     let timer, busy = false, pending = false;
     const flush = async () => {
       if (busy) { pending = true; return; }

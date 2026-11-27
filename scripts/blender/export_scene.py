@@ -14,21 +14,22 @@ def arguments():
     return parser.parse_args(sys.argv[sys.argv.index('--') + 1:])
 
 
-def export_collection(collection, path, merge=False):
+def export_collection(collection, path, merge=False, exclude=None, draco=False):
     # Export disposable copies so the editable .blend keeps its modular objects.
     temporary = bpy.data.collections.new('_Export')
     bpy.context.scene.collection.children.link(temporary)
     try:
         bpy.context.view_layer.update()
         buckets = {}
+        skip = set(exclude.all_objects) if exclude else set()
         for source in list(collection.all_objects):
-            if source.type != 'MESH':
+            if source.type != 'MESH' or source in skip:
                 continue
             key = tuple(slot.material.name if slot.material else '' for slot in source.material_slots)
             buckets.setdefault(key if merge else (source.name,), []).append(source)
         depsgraph = bpy.context.evaluated_depsgraph_get()
         for index, sources in enumerate(buckets.values()):
-            vertices, faces, material_indices = [], [], []
+            vertices, faces, material_indices, smooth = [], [], [], []
             for source in sources:
                 evaluated = source.evaluated_get(depsgraph)
                 data = evaluated.to_mesh()
@@ -41,6 +42,7 @@ def export_collection(collection, path, merge=False):
                         indices.reverse()
                     faces.append(tuple(offset + vertex for vertex in indices))
                     material_indices.append(polygon.material_index)
+                    smooth.append(polygon.use_smooth)
                 evaluated.to_mesh_clear()
             data = bpy.data.meshes.new(f'Batch_{index:02d}')
             data.from_pydata(vertices, [], faces)
@@ -49,6 +51,8 @@ def export_collection(collection, path, merge=False):
                     data.materials.append(slot.material)
             for polygon, mat_index in zip(data.polygons, material_indices):
                 polygon.material_index = mat_index
+            # Keep per-face smoothing: smooth faces share vertices (smaller files, soft rock light).
+            data.polygons.foreach_set('use_smooth', smooth)
             data.update()
             obj = bpy.data.objects.new(data.name, data)
             temporary.objects.link(obj)
@@ -62,6 +66,11 @@ def export_collection(collection, path, merge=False):
             filepath=str(staging), export_format='GLB', use_selection=True,
             export_yup=True, export_apply=True, export_extras=True,
             export_animations=False, export_cameras=False, export_lights=False,
+            # Draco shrinks dense meshes (the displaced terrain) roughly tenfold.
+            export_draco_mesh_compression_enable=draco,
+            export_draco_mesh_compression_level=6,
+            export_draco_position_quantization=14,
+            export_draco_normal_quantization=10,
         )
         os.replace(staging, path)
     finally:
@@ -79,7 +88,11 @@ def export(root):
     for name in ['Visuals', 'Collision']:
         if name not in bpy.data.collections:
             raise RuntimeError(f'Missing required Blender collection: {name}')
-    export_collection(bpy.data.collections['Visuals'], out / 'fortress.glb', merge=True)
+    terrain = bpy.data.collections.get('Terrain')
+    # The dense terrain ships separately, Draco-compressed; the architecture stays plain glTF.
+    export_collection(bpy.data.collections['Visuals'], out / 'fortress.glb', merge=True, exclude=terrain)
+    if terrain:
+        export_collection(terrain, out / 'terrain.glb', merge=True, draco=True)
     export_collection(bpy.data.collections['Collision'], out / 'collision.glb', merge=True)
 
     def marker(name):
@@ -91,7 +104,7 @@ def export(root):
 
     torches = [marker(obj.name) for obj in bpy.data.objects if obj.name.startswith('Torch_')]
     data = {'spawn': marker('PlayerSpawn'), 'end': marker('GateSeal'), 'torches': torches,
-            'units': 'meters', 'source': 'scenes/dark-fortress.blend'}
+            'units': 'meters', 'source': 'scenes/nether-fortress.blend'}
     staging = out / 'level.exporting.json'
     staging.write_text(json.dumps(data, indent=2) + '\n')
     os.replace(staging, out / 'level.json')

@@ -28,7 +28,7 @@ function simulate(player, seconds) {
   for (let i = 0; i < seconds*120; i++) player.update(1/120);
 }
 
-test('visual export contains the complete fortress, bridge, and terrain', async () => {
+test('visual export contains the complete fortress and bridge', async () => {
   const { scene } = await model('fortress');
   const meshes = [];
   scene.traverse(o => { if (o.isMesh) meshes.push(o); });
@@ -92,4 +92,17 @@ test('reset clears movement and returns to the spawn marker', () => {
   assert.equal(p.keys.size,0);
   assert.equal(p.velocity.length(),0);
   assert.equal(p.body.end.z,level.spawn[2]);
+});
+
+test('terrain ships separately as Draco-compressed, welded rock', async () => {
+  const bytes = await readFile(new URL('../public/models/terrain.glb', import.meta.url));
+  const json = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString());
+  assert.ok(json.extensionsUsed?.includes('KHR_draco_mesh_compression'), 'terrain.glb is not Draco-compressed');
+  assert.ok(bytes.length < 3e6, `terrain.glb unexpectedly large: ${bytes.length} bytes`);
+  const draco = json.meshes[0].primitives[0].extensions.KHR_draco_mesh_compression;
+  const vertices = json.accessors[json.meshes[0].primitives[0].attributes.POSITION].count;
+  const triangles = json.accessors[json.meshes[0].primitives[0].indices].count / 3;
+  assert.ok(draco, 'terrain primitive lacks Draco data');
+  // Shared (welded, smooth) vertices: an unwelded soup would have ~3 vertices per triangle.
+  assert.ok(vertices < triangles, `terrain vertices are not shared: ${vertices} for ${triangles} triangles`);
 });

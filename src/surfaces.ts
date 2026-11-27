@@ -24,6 +24,7 @@ export function fortressSurfaces(anisotropy: number) {
       name.includes('worn edges') ? 'trim' : name.includes('slate') ? 'slate' :
       name.includes('Iron') ? 'iron' : name.includes('oak') ? 'oak' : null;
     if (!family) return;
+    if (family === 'marble') { dressCliffs(mesh, original, loader, anisotropy); return; }
     // Each triangle gets planar UVs in world meters, including the unwrapped Blender batches.
     const geometry = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
     const positions = geometry.getAttribute('position');
@@ -48,15 +49,13 @@ export function fortressSurfaces(anisotropy: number) {
           material.envMapIntensity = gothic.env;
           material.normalScale.setScalar(gothic.normal);
         } else {
+          // Iron: the only remaining non-generated set.
           const url = base + kind;
-          const cliff = kind === 'marble';
           material.color.setHex(0xffffff);
-          if (cliff) shadeRavine(material);
-          material.map = loader.load(cliff ? url+'-color.jpg' : url+'.jpg');
-          material.normalMap = loader.load(cliff ? url+'-normal.jpg' : url+'-normal.png');
-          if (cliff) material.roughnessMap = loader.load(url+'-rough.jpg');
-          material.roughness = kind === 'iron' ? .78 : .88;
-          material.envMapIntensity = cliff ? .25 : .2;
+          material.map = loader.load(url + '.jpg');
+          material.normalMap = loader.load(url + '-normal.png');
+          material.roughness = .78;
+          material.envMapIntensity = .2;
           // Blackened, pitted iron: dark tint and low metalness so torches give a dull sheen, not a mirror.
           if (kind === 'iron') { material.color.set('#4a454c'); material.metalness = .45; }
         }
@@ -81,7 +80,7 @@ export function fortressSurfaces(anisotropy: number) {
         const p=a.fromBufferAttribute(positions,j);
         // Eight meters of quilted scanned stone. Offset courses by facade depth.
         const wall = family === 'masonry' && !top;
-        const scale = wall ? 5 : family === 'marble' ? 7.5 : top && family === 'masonry' ? 3.5 : 3;
+        const scale = wall ? 5 : top && family === 'masonry' ? 3.5 : 3;
         uv[j*2]=(top?p.x:Math.abs(n.x)>Math.abs(n.z)?-p.z*Math.sign(n.x):p.x*Math.sign(n.z))/scale;
         if (wall) uv[j*2] += (Math.abs(n.x) > Math.abs(n.z) ? p.x : p.z) * 0.021;
         uv[j*2+1]=(top?-p.z:p.y)/scale;
@@ -120,4 +119,19 @@ function dressRoseWindow(mesh: Mesh, material: MeshStandardMaterial, loader: Tex
   material.emissiveIntensity = 1.5;
   material.roughness = .3;
   material.userData.flicker = 1.5;
+}
+
+/** Displaced terrain keeps its shared (indexed) vertices: textures come from triplanar projection. */
+function dressCliffs(mesh: Mesh, original: MeshStandardMaterial, loader: TextureLoader, anisotropy: number) {
+  const url = import.meta.env.BASE_URL + 'textures/marble';
+  const maps = { color: loader.load(url + '-color.jpg'), normal: loader.load(url + '-normal.jpg'), rough: loader.load(url + '-rough.jpg') };
+  maps.color.colorSpace = SRGBColorSpace;
+  for (const texture of Object.values(maps)) {
+    texture.wrapS = texture.wrapT = RepeatWrapping;
+    texture.anisotropy = Math.min(anisotropy, 8);
+  }
+  const material = original.clone();
+  shadeRavine(material, maps);
+  material.envMapIntensity = .25;
+  mesh.material = material;
 }

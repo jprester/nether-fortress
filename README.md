@@ -43,13 +43,14 @@ Touch controls are not implemented.
 | `src/main.ts` | Renderer, lights, game loop, input, UI, torch-light pool, frame cap |
 | `src/atmosphere.ts` | Sky (clouds, vortex, moon, crescent world, lightning), environment reflections, mist, fire, embers, post-processing |
 | `src/surfaces.ts` | Runtime materials: texture set per Blender material, planar UVs, rose window |
-| `src/ravine.ts` | Cliff shading and the candlelit window atlas |
+| `src/ravine.ts` | Triplanar rock shading and the candlelit window atlas |
 | `src/audio.ts` | Web Audio soundscape: music/ambience/footstep buses, spatial torches, moans, thunder |
 | `src/settings.ts` | Settings defaults, persistence and panel binding |
 | `src/player.ts` | Capsule first-person controller (tested headlessly) |
 | `scripts/blender/` | Procedural scene generator and exporter |
-| `scenes/` | Editable `.blend` files (`dark-fortress.pre-gothic.blend` is the original blockout) |
-| `public/models/` | Exported `fortress.glb`, `collision.glb`, `level.json` |
+| `scenes/` | Editable `.blend` files (`nether-fortress.pre-gothic.blend` is the original blockout) |
+| `public/models/` | Exported `fortress.glb`, `terrain.glb` (Draco), `collision.glb`, `level.json` |
+| `public/draco/` | Draco decoder from three.js, used to load `terrain.glb` |
 | `public/textures/`, `public/audio/` | Generated assets used by the game |
 | `archive/` | Unused older textures, kept locally (gitignored) |
 | `docs/PLAN.md` | Vision, status, roadmap and open questions |
@@ -66,6 +67,12 @@ Touch controls are not implemented.
   - `torch`: an iron fire bowl with a visible support (`stand`, `wall` or `surface`).
 
   Window boxes must face +Z to receive the candlelit atlas.
+- **Rocks** (`craggy` in the generator, `shadeRavine` in `src/ravine.ts`): the cliffs and mountains start as low-poly library ridges.
+  1. The generator welds their duplicate vertices; unwelded seams tear open when displaced.
+  2. It subdivides them and adds three layers of displacement (masses, ledges, grit), sized to each rock.
+  3. It decimates them to a budget: 45% for nearby rocks, 22% for distant mountains.
+
+  At runtime the rock is textured triplanarly (colour, roughness and normal projected from three axes), so the dense mesh needs no UVs and shows no stretching.
 - **Textures** (`public/textures/`):
   - `gothic-*` (wall, paving, trim, roof, oak): made with the local image model (`img --tile`), normals by `texmaps`. Roughness is derived from height, so low spots on the paving stay wet and glossy.
   - Tints and reflectivity live in `GOTHIC` in `src/surfaces.ts`.
@@ -90,7 +97,7 @@ Touch controls are not implemented.
 - A pool of 10 point lights follows the torches ahead of the camera, ranked by distance to a point 18 m in front of it. Every flame still glows.
 - The sky is drawn after the scenery, so the depth test skips hidden sky pixels.
 
-Measured on an M5 at 2400×1350: about 4.3–5.5 ms of GPU time per frame. The sky (~1.3 ms) and point lights (~1–1.5 ms) are the largest costs.
+Measured on an M5 at 2400×1350: about 4.4–5.4 ms of GPU time per frame in play, and 7.4 ms on the title view, which is capped at 30 FPS and shows the most rock. The sky (~1.3–1.5 ms) and point lights (~1.2 ms) are the largest costs.
 
 Dev-only helpers:
 
@@ -99,18 +106,19 @@ Dev-only helpers:
 
 ## Automated Blender → three.js workflow
 
-The editable source is `scenes/dark-fortress.blend`. Generated browser assets live in `public/models/`.
+The editable source is `scenes/nether-fortress.blend`. Generated browser assets live in `public/models/`.
 
 ### Edit an existing scene
 
-1. Open `scenes/dark-fortress.blend` in Blender.
+1. Open `scenes/nether-fortress.blend` in Blender.
 2. Run `npm run dev` in one terminal.
 3. Run `npm run scene:watch` in another terminal.
 4. Edit and **save** the Blender file. The watcher starts background Blender, exports the scene, and Vite reloads the browser. Reloading restarts the exploration.
 
 For a single export, run `npm run scene:export`. This reads the saved `.blend` and does not overwrite it, so save Blender changes first. Exporting evaluates mesh modifiers, bakes world transforms, and batches objects by material in temporary meshes. It writes:
 
-- `fortress.glb`: visible meshes, currently 14 material batches.
+- `fortress.glb`: visible architecture, 13 material batches.
+- `terrain.glb`: the displaced rock (~270k triangles), Draco-compressed to under 1 MB.
 - `collision.glb`: simple solid geometry used by the capsule controller.
 - `level.json`: spawn, gate target and torch positions in three.js axes.
 
@@ -122,7 +130,7 @@ Files are replaced atomically, so the browser never reads half-written GLBs. Lig
 npm run scene:generate
 ```
 
-**This replaces `scenes/dark-fortress.blend`, including manual edits.** Use `scene:export` when preserving work in Blender. The procedural source uses a fixed random seed and lives in `scripts/blender/generate_scene.py`.
+**This replaces `scenes/nether-fortress.blend`, including manual edits.** Use `scene:export` when preserving work in Blender. The procedural source uses a fixed random seed and lives in `scripts/blender/generate_scene.py`.
 
 On macOS the script detects `/Applications/Blender.app/Contents/MacOS/Blender`. Elsewhere it uses `blender` from PATH. Override either with `BLENDER_BIN=/path/to/blender`.
 
@@ -145,7 +153,7 @@ Material names are part of the contract too. `src/surfaces.ts` picks textures by
 | `Spire slate` | Roof |
 | `Iron*` | Iron |
 | `Gate oak` | Oak |
-| `Basalt` | Cliffs |
+| `Basalt` | Cliffs (triplanar, exported to `terrain.glb`) |
 | `Distant candlelight` | Windows |
 | `Rose glass` | Rose window |
 

@@ -2,6 +2,7 @@ import { fortressSurfaces } from "./surfaces";
 import './style.css';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { Octree } from 'three/addons/math/Octree.js';
 import { Player } from './player';
 import { AtmosphereAudio } from './audio';
@@ -265,9 +266,13 @@ window.addEventListener('resize', () => {
 
 async function load() {
   const loader = new GLTFLoader();
+  // The displaced terrain is Draco-compressed; the decoder ships in public/draco.
+  const draco = new DRACOLoader().setDecoderPath(`${import.meta.env.BASE_URL}draco/`);
+  loader.setDRACOLoader(draco);
   try {
-    const [visual, colliders, response] = await Promise.all([
+    const [visual, terrain, colliders, response] = await Promise.all([
       loader.loadAsync(`${import.meta.env.BASE_URL}models/fortress.glb`),
+      loader.loadAsync(`${import.meta.env.BASE_URL}models/terrain.glb`),
       loader.loadAsync(`${import.meta.env.BASE_URL}models/collision.glb`),
       fetch(`${import.meta.env.BASE_URL}models/level.json`),
     ]);
@@ -275,6 +280,8 @@ async function load() {
     level = await response.json() as Level;
     if (!Array.isArray(level.spawn) || !Array.isArray(level.end)) throw new Error('Invalid level markers.');
     const surface = fortressSurfaces(renderer.capabilities.getMaxAnisotropy());
+    visual.scene.add(terrain.scene);
+    draco.dispose();
     visual.scene.traverse((object) => {
       if (object instanceof THREE.Mesh) surface(object);
       if (object instanceof THREE.Mesh && !Array.isArray(object.material) && object.material.userData.flicker) flickering.push(object.material);

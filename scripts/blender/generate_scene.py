@@ -1,6 +1,6 @@
 """Deterministic, editable fortress blockout. Coordinates below use three.js axes.
 
-Regeneration replaces scenes/dark-fortress.blend. Use scene:export for hand edits.
+Regeneration replaces scenes/nether-fortress.blend. Use scene:export for hand edits.
 """
 import math
 import random
@@ -449,6 +449,46 @@ for side in [-1,1]:
 from mountains import fit_mountains
 fit_mountains(root)
 
+
+def craggy(obj, budget):
+    """Break a stretched library ridge into crags: subdivide, layer three displacements, decimate.
+
+    Modifiers stay live in the .blend and are applied by the exporter. Sizes scale with the rock,
+    so a 150 m mountain gets proportionally larger masses than a 40 m outcrop.
+    """
+    size = max(obj.dimensions)
+    # The library ridges have duplicate vertices along seams; displacing those along their own
+    # normals tears visible cracks into the rock, so weld them first.
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=.02)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(obj.data)
+    bm.free()
+    obj.data.polygons.foreach_set('use_smooth', [True] * len(obj.data.polygons))
+    sub = obj.modifiers.new('Crag subdivide', 'SUBSURF')
+    sub.subdivision_type = 'SIMPLE'
+    sub.levels = sub.render_levels = 2
+    layers = [('Crag mass', 'CLOUDS', .2, .075, 4), ('Crag ledges', 'CLOUDS', .06, .045, 3), ('Crag grit', 'CLOUDS', .018, .013, 2)]
+    for name, kind, scale, strength, depth in layers:
+        tex = bpy.data.textures.new(f'{obj.name} {name}', kind)
+        tex.noise_scale = size * scale
+        if kind == 'CLOUDS':
+            tex.noise_depth = depth
+            tex.noise_basis = 'BLENDER_ORIGINAL'
+        disp = obj.modifiers.new(name, 'DISPLACE')
+        disp.texture = tex
+        disp.texture_coords = 'GLOBAL'
+        disp.strength = size * strength
+        disp.mid_level = .5
+    dec = obj.modifiers.new('Crag budget', 'DECIMATE')
+    dec.ratio = budget
+
+
+for obj in bpy.data.collections['Terrain'].objects:
+    # Rocks the player passes close to keep more detail than the distant range.
+    craggy(obj, .22 if obj.name.startswith('Distant mountain') else .45)
+
 marker('PlayerSpawn',(0,0,103))
 bpy.context.scene.unit_settings.system='METRIC'
 bpy.context.scene.unit_settings.scale_length=1
@@ -467,6 +507,6 @@ for screen in bpy.data.screens:
             area.spaces.active.region_3d.view_distance=150
 bpy.ops.object.select_all(action='DESELECT')
 root.joinpath('scenes').mkdir(exist_ok=True)
-bpy.ops.wm.save_as_mainfile(filepath=str(root/'scenes/dark-fortress.blend'))
+bpy.ops.wm.save_as_mainfile(filepath=str(root/'scenes/nether-fortress.blend'))
 export(root)
 print('\nEditable scene generated successfully.')

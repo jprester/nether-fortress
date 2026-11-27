@@ -1,13 +1,26 @@
-import { BufferAttribute, CanvasTexture, Mesh, MeshStandardMaterial, SRGBColorSpace } from 'three';
+import { BufferAttribute, CanvasTexture, Mesh, MeshStandardMaterial, SRGBColorSpace, type Texture } from 'three';
 
-// Sample the cliff volume continuously across faces, with a different shape at each scale.
-export function shadeRavine(material: MeshStandardMaterial) {
+/**
+ * Rock for the displaced terrain: triplanar texturing (colour, roughness and normal projected
+ * along the three world axes and blended by surface angle), so the dense indexed mesh needs no UVs,
+ * plus layered 3D noise for mass, strata and fissures.
+ */
+export function shadeRavine(material: MeshStandardMaterial, maps: { color: Texture; normal: Texture; rough: Texture }, scale = 9) {
   material.color.set('#4c4756');
+  material.map = null; material.normalMap = null; material.roughnessMap = null;
+  material.roughness = .92;
+  const uniforms = { cliffColor: { value: maps.color }, cliffNormalMap: { value: maps.normal }, cliffRough: { value: maps.rough }, cliffScale: { value: 1 / scale } };
   material.onBeforeCompile = shader => {
-    shader.vertexShader = 'varying vec3 cliffPosition;\n' + shader.vertexShader.replace(
-      '#include <begin_vertex>', '#include <begin_vertex>\ncliffPosition = (modelMatrix * vec4(position, 1.)).xyz;');
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = 'varying vec3 cliffPosition;\nvarying vec3 cliffNormal;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', `#include <begin_vertex>
+      cliffPosition = (modelMatrix * vec4(position, 1.)).xyz;
+      cliffNormal = normalize(mat3(modelMatrix) * objectNormal);`);
     shader.fragmentShader = `
       varying vec3 cliffPosition;
+      varying vec3 cliffNormal;
+      uniform sampler2D cliffColor, cliffNormalMap, cliffRough;
+      uniform float cliffScale;
       float cliffHash(vec3 p) {
         p = fract(p * .1031);
         p += dot(p, p.yzx + 33.33);
@@ -21,13 +34,34 @@ export function shadeRavine(material: MeshStandardMaterial) {
         h = mix(h, vec4(cliffHash(i), cliffHash(i+vec3(0,1,0)), cliffHash(i+vec3(0,0,1)), cliffHash(i+vec3(0,1,1))), f.x);
         return mix(mix(h.x,h.y,f.y),mix(h.z,h.w,f.y),f.z);
       }
-    ` + shader.fragmentShader.replace('#include <color_fragment>', `
+      vec3 cliffWeights() { vec3 w = pow(abs(normalize(cliffNormal)), vec3(4.)); return w / (w.x + w.y + w.z); }
+      vec4 cliffSample(sampler2D map, vec3 w) {
+        vec3 p = cliffPosition * cliffScale;
+        return texture2D(map, p.zy) * w.x + texture2D(map, p.xz) * w.y + texture2D(map, p.xy) * w.z;
+      }
+    ` + shader.fragmentShader
+      .replace('#include <map_fragment>', `
+        vec3 cliffW = cliffWeights();
+        diffuseColor *= cliffSample(cliffColor, cliffW);`)
+      .replace('#include <roughnessmap_fragment>', `
+        float roughnessFactor = roughness * cliffSample(cliffRough, cliffW).g;`)
+      .replace('#include <normal_fragment_maps>', `
+        // Whiteout-blended triplanar normal map, built in world space then moved to view space.
+        vec3 wn = normalize(cliffNormal);
+        vec3 p = cliffPosition * cliffScale;
+        vec2 nX = (texture2D(cliffNormalMap, p.zy).xy * 2. - 1.) * 1.3;
+        vec2 nY = (texture2D(cliffNormalMap, p.xz).xy * 2. - 1.) * 1.3;
+        vec2 nZ = (texture2D(cliffNormalMap, p.xy).xy * 2. - 1.) * 1.3;
+        vec3 tX = vec3(nX + wn.zy, wn.x), tY = vec3(nY + wn.xz, wn.y), tZ = vec3(nZ + wn.xy, wn.z);
+        vec3 worldNormal = normalize(tX.zyx * cliffW.x + tY.xzy * cliffW.y + tZ.xyz * cliffW.z);
+        normal = normalize((viewMatrix * vec4(worldNormal, 0.)).xyz);`)
+      .replace('#include <color_fragment>', `
       #include <color_fragment>
-      vec3 p = cliffPosition;
-      float mass = cliffNoise(p*.068);
-      float strata = cliffNoise(p*vec3(.16,.85,.19)+mass*2.);
+      vec3 cp = cliffPosition;
+      float mass = cliffNoise(cp*.068);
+      float strata = cliffNoise(cp*vec3(.16,.85,.19)+mass*2.);
       float fissure = smoothstep(.02,.14,abs(strata-.48));
-      float grit = cliffNoise(p*2.8);
+      float grit = cliffNoise(cp*2.8);
       diffuseColor.rgb *= (.46+.48*mass+.24*strata+.18*grit)*mix(.68,1.,fissure);
       diffuseColor.rgb += vec3(.012,.009,.004)*smoothstep(.52,.78,mass);
     `);

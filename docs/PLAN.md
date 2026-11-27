@@ -1,6 +1,6 @@
 # Nether Fortress — Project Plan
 
-*Last updated: 26 November 2026*
+*Last updated: 27 November 2026*
 
 ## Vision
 
@@ -51,6 +51,8 @@ Live at https://www.jankoprester.com/nether-fortress/. It is a short walk from t
 - [x] Settings menu: volumes, sensitivity, invert look, field of view, quality preset; saved per browser.
 - [x] Performance pass: 60/30 FPS cap, static shadows, light pool, sky drawn last.
 - [x] Tests for the controller and route; GitHub Pages deploy on push to `main`.
+- [x] Project renamed to Nether Fortress, including the `.blend` files.
+- [x] Detailed rocks: welded, subdivided, displaced and decimated cliffs, textured triplanarly. Shipped as a Draco-compressed `terrain.glb` (~0.9 MB).
 
 ## Roadmap
 
@@ -96,7 +98,7 @@ Live at https://www.jankoprester.com/nether-fortress/. It is a short walk from t
 - Mist layers show hard lines where they cut through cliffs. A soft-particle fade would need a depth texture.
 - `http://` is not redirected to `https://` on the custom domain. Fix it with *Enforce HTTPS* in the `jprester.github.io` repo's Pages settings.
 - Touch and mobile are not supported.
-- `npm run scene:generate` overwrites manual edits in `scenes/dark-fortress.blend` by design.
+- `npm run scene:generate` overwrites manual edits in `scenes/nether-fortress.blend` by design.
 
 ## Asset generation notes
 

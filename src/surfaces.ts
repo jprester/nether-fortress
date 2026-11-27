@@ -1,5 +1,5 @@
 import { dressWindows, shadeRavine } from './ravine';
-import { BufferAttribute, Mesh, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector3 } from 'three';
+import { BufferAttribute, Color, Mesh, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector3 } from 'three';
 
 // Tints are multiplied over near-black albedo; env is how much violet sky the stone reflects.
 const GOTHIC: Record<string, { file: string; tint: string; env: number; normal: number }> = {
@@ -131,7 +131,10 @@ function dressCliffs(mesh: Mesh, original: MeshStandardMaterial, loader: Texture
     texture.anisotropy = Math.min(anisotropy, 8);
   }
   const material = original.clone();
-  shadeRavine(material, maps);
+  const range = original.name.includes('range');
+  // The enclosing ranges get their own haze and skip shadow casting (they sit outside the shadow map).
+  shadeRavine(material, maps, range ? 22 : 9, range ? { color: new Color('#3a2650'), density: .0042 } : undefined);
   material.envMapIntensity = .25;
   mesh.material = material;
+  if (range) mesh.userData.noShadow = true;
 }

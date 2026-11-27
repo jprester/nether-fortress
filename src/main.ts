@@ -41,13 +41,13 @@ renderer.info.autoReset = false;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#120b1c');
 scene.fog = new THREE.FogExp2('#2a1d3b', .0068);
-const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, .08, 700);
+const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, .08, 1500);
 camera.position.set(18, 10, 67);
 camera.lookAt(0, 24, -44);
 const world = new Octree();
 const player = new Player(camera, world);
 // The title uses a separate camera, so starting play does not inherit its angle.
-const preview = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, .1, 700);
+const preview = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, .1, 1500);
 preview.position.set(14, 8, 66);
 preview.lookAt(-2, 24, -48);
 // Dev-only framing for screenshots: ?cam=x,y,z,targetX,targetY,targetZ&shot hides the UI.
@@ -285,7 +285,7 @@ async function load() {
     visual.scene.traverse((object) => {
       if (object instanceof THREE.Mesh) surface(object);
       if (object instanceof THREE.Mesh && !Array.isArray(object.material) && object.material.userData.flicker) flickering.push(object.material);
-      if (object instanceof THREE.Mesh) { object.castShadow = true; object.receiveShadow = true; }
+      if (object instanceof THREE.Mesh) { object.castShadow = !object.userData.noShadow; object.receiveShadow = true; }
     });
     scene.add(visual.scene);
     colliders.scene.updateMatrixWorld(true);

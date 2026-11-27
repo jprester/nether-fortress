@@ -52,6 +52,7 @@ Live at https://www.jankoprester.com/nether-fortress/. It is a short walk from t
 - [x] Performance pass: 60/30 FPS cap, static shadows, light pool, sky drawn last.
 - [x] Tests for the controller and route; GitHub Pages deploy on push to `main`.
 - [x] Project renamed to Nether Fortress, including the `.blend` files.
+- [x] Enclosing mountain ranges: two hazy rings of ridged peaks, with dips that keep the moon and crescent world visible.
 - [x] Detailed rocks: welded, subdivided, displaced and decimated cliffs, textured triplanarly. Shipped as a Draco-compressed `terrain.glb` (~0.9 MB).
 
 ## Roadmap
@@ -85,6 +86,8 @@ Live at https://www.jankoprester.com/nether-fortress/. It is a short walk from t
 - Quake-style combat and weapons: replaced by the horror direction.
 - Visible monsters and creatures: removed; see pillar 1.
 - Weather variants (rain, blood moon), a descent into catacombs, secret areas under the bridge.
+- Story hints in the ranges: a distant ruined watchtower with one lit window, or a far waterfall. A first attempt was removed because nearer cliffs hid it from the bridge. It needs a placement chosen from the player's actual sightlines.
+- Close-up hero rocks from scanned CC0 assets (for example Poly Haven) where the player can walk right up to stone.
 
 ## Open questions
 

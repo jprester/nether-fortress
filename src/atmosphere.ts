@@ -118,7 +118,7 @@ export function createSky() {
         #include <colorspace_fragment>
       }`,
   });
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(560, 48, 24), material);
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1300, 48, 24), material);
   // Drawn last among opaque objects: the depth test then skips every sky pixel hidden
   // behind the castle and mountains, and this shader is the most expensive per pixel.
   mesh.renderOrder = 100;

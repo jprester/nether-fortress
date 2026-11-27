@@ -55,6 +55,7 @@ stone = [material(f'Stone_{i}', (.18+i*.018, .205+i*.017, .225+i*.017)) for i in
 trim = material('Pale worn edges', (.32, .35, .36))
 dark = material('Iron and recesses', (.045, .055, .067), .35)
 rock = material('Basalt', (.095, .12, .145))
+range_rock = material('Basalt range', (.08, .09, .11))
 roof = material('Spire slate', (.075, .11, .14), .15)
 gold = material('Ember', (1, .32, .055), emission=3)
 window = material('Distant candlelight', (1, .49, .16), emission=1.8)
@@ -488,6 +489,54 @@ def craggy(obj, budget):
 for obj in bpy.data.collections['Terrain'].objects:
     # Rocks the player passes close to keep more detail than the distant range.
     craggy(obj, .22 if obj.name.startswith('Distant mountain') else .45)
+
+
+# --- Enclosing mountain ranges ------------------------------------------------
+from mathutils import Vector, noise
+
+RANGE_CENTER = (0, 10)             # three.js x, z: roughly the middle of the route
+RANGE_STRETCH = 1.3                # rings are ellipses, longer along the route (z)
+# Directions (azimuth in the x-z plane) kept low so the moon and the far world stay visible.
+VIEW_GAPS = [(math.atan2(-1, -.66), .5, .55), (math.atan2(-.85, .52), .4, .32)]
+
+
+def ridge_height(x, z, seed):
+    p = Vector((x * .0075 + seed, z * .0075 - seed, seed * .37))
+    ridged = noise.ridged_multi_fractal(p, .9, 2.15, 6, 1., 2.3, noise_basis='PERLIN_ORIGINAL')
+    detail = noise.noise(Vector((x * .045, z * .045, seed)), noise_basis='PERLIN_ORIGINAL')
+    return ridged, detail
+
+
+def mountain_ring(name, r_in, r_out, crest, base_y, peak, seed, segments, rows):
+    """A closed ring of ridged peaks: rises out of the abyss, crests, then falls away behind."""
+    cx, cz = RANGE_CENTER
+    samples = []
+    for j in range(rows + 1):
+        t = j / rows
+        r = r_in + (r_out - r_in) * t
+        envelope = math.sin(min(1, t / crest) * math.pi / 2) if t < crest else 1 - ((t - crest) / (1 - crest)) ** 1.6 * .75
+        for i in range(segments):
+            a = i / segments * math.tau
+            x, z = cx + math.cos(a) * r, cz + math.sin(a) * r * RANGE_STRETCH
+            gap = 1.
+            for direction, width, depth in VIEW_GAPS:
+                d = math.atan2(math.sin(a - direction), math.cos(a - direction))
+                gap -= depth * math.exp(-(d * d) / (2 * width * width))
+            samples.append((x, z, envelope * gap, *ridge_height(x, z, seed)))
+    lo = min(sample[3] for sample in samples)
+    hi = max(sample[3] for sample in samples)
+    vertices = [(x, base_y + env * peak * (.22 + .78 * ((ridged - lo) / (hi - lo)) ** 1.15) + env * detail * peak * .05, z)
+                for x, z, env, ridged, detail in samples]
+    faces = [(j * segments + i, j * segments + (i + 1) % segments, (j + 1) * segments + (i + 1) % segments, (j + 1) * segments + i)
+             for j in range(rows) for i in range(segments)]
+    obj = mesh(name, vertices, faces, range_rock, terrain)
+    obj.data.polygons.foreach_set('use_smooth', [True] * len(obj.data.polygons))
+    return obj, vertices, segments
+
+
+mountain_ring('Middle range', 205, 380, .45, -95, 235, 3.1, 520, 30)
+mountain_ring('Far range', 400, 530, .5, -60, 330, 7.7, 400, 20)
+
 
 marker('PlayerSpawn',(0,0,103))
 bpy.context.scene.unit_settings.system='METRIC'

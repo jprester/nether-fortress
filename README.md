@@ -73,6 +73,11 @@ Touch controls are not implemented.
   3. It decimates them to a budget: 45% for nearby rocks, 22% for distant mountains.
 
   At runtime the rock is textured triplanarly (colour, roughness and normal projected from three axes), so the dense mesh needs no UVs and shows no stretching.
+- **Mountain ranges** (`mountain_ring` in the generator): two closed rings of ridged-noise peaks enclose the castle.
+  - The middle ring is 205–380 m out, the far ring 400–530 m.
+  - Both are ellipses stretched along the route, and dip toward the moon and the crescent world to keep those views open.
+  - They use their own distance haze instead of scene fog: material `Basalt range`, haze in `src/surfaces.ts`. Each layer fades lighter and more violet, and their feet sink into the abyss mist.
+  - They cast no shadows. The sky dome (1300 m) and camera range (1500 m) were enlarged to fit them.
 - **Textures** (`public/textures/`):
   - `gothic-*` (wall, paving, trim, roof, oak): made with the local image model (`img --tile`), normals by `texmaps`. Roughness is derived from height, so low spots on the paving stay wet and glossy.
   - Tints and reflectivity live in `GOTHIC` in `src/surfaces.ts`.
@@ -97,7 +102,7 @@ Touch controls are not implemented.
 - A pool of 10 point lights follows the torches ahead of the camera, ranked by distance to a point 18 m in front of it. Every flame still glows.
 - The sky is drawn after the scenery, so the depth test skips hidden sky pixels.
 
-Measured on an M5 at 2400×1350: about 4.4–5.4 ms of GPU time per frame in play, and 7.4 ms on the title view, which is capped at 30 FPS and shows the most rock. The sky (~1.3–1.5 ms) and point lights (~1.2 ms) are the largest costs.
+Measured on an M5 at 2400×1350: about 4.4–5.5 ms of GPU time per frame in play, and 7.6 ms on the title view, which is capped at 30 FPS and shows the most rock. The sky (~1.3–1.5 ms) and point lights (~1.2 ms) are the largest costs.
 
 Dev-only helpers:
 
@@ -118,7 +123,7 @@ The editable source is `scenes/nether-fortress.blend`. Generated browser assets 
 For a single export, run `npm run scene:export`. This reads the saved `.blend` and does not overwrite it, so save Blender changes first. Exporting evaluates mesh modifiers, bakes world transforms, and batches objects by material in temporary meshes. It writes:
 
 - `fortress.glb`: visible architecture, 13 material batches.
-- `terrain.glb`: the displaced rock (~270k triangles), Draco-compressed to under 1 MB.
+- `terrain.glb`: the displaced rock and mountain ranges (~340k triangles), Draco-compressed to under 1 MB.
 - `collision.glb`: simple solid geometry used by the capsule controller.
 - `level.json`: spawn, gate target and torch positions in three.js axes.
 
@@ -154,6 +159,7 @@ Material names are part of the contract too. `src/surfaces.ts` picks textures by
 | `Iron*` | Iron |
 | `Gate oak` | Oak |
 | `Basalt` | Cliffs (triplanar, exported to `terrain.glb`) |
+| `Basalt range` | Mountain ranges (triplanar with their own haze, no shadows) |
 | `Distant candlelight` | Windows |
 | `Rose glass` | Rose window |
 

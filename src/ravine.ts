@@ -1,15 +1,19 @@
-import { BufferAttribute, CanvasTexture, Mesh, MeshStandardMaterial, SRGBColorSpace, type Texture } from 'three';
+import { BufferAttribute, CanvasTexture, Color, Mesh, MeshStandardMaterial, SRGBColorSpace, type Texture } from 'three';
 
 /**
  * Rock for the displaced terrain: triplanar texturing (colour, roughness and normal projected
  * along the three world axes and blended by surface angle), so the dense indexed mesh needs no UVs,
  * plus layered 3D noise for mass, strata and fissures.
  */
-export function shadeRavine(material: MeshStandardMaterial, maps: { color: Texture; normal: Texture; rough: Texture }, scale = 9) {
+export function shadeRavine(material: MeshStandardMaterial, maps: { color: Texture; normal: Texture; rough: Texture }, scale = 9,
+  haze?: { color: Color; density: number }) {
   material.color.set('#4c4756');
   material.map = null; material.normalMap = null; material.roughnessMap = null;
   material.roughness = .92;
-  const uniforms = { cliffColor: { value: maps.color }, cliffNormalMap: { value: maps.normal }, cliffRough: { value: maps.rough }, cliffScale: { value: 1 / scale } };
+  const uniforms = { cliffColor: { value: maps.color }, cliffNormalMap: { value: maps.normal }, cliffRough: { value: maps.rough }, cliffScale: { value: 1 / scale },
+    hazeColor: { value: haze?.color ?? new Color() }, hazeDensity: { value: haze?.density ?? 0 } };
+  // Distant ranges use their own gentler haze: scene fog would flatten everything past ~300 m.
+  if (haze) material.fog = false;
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = 'varying vec3 cliffPosition;\nvarying vec3 cliffNormal;\n' + shader.vertexShader.replace(
@@ -21,6 +25,8 @@ export function shadeRavine(material: MeshStandardMaterial, maps: { color: Textu
       varying vec3 cliffNormal;
       uniform sampler2D cliffColor, cliffNormalMap, cliffRough;
       uniform float cliffScale;
+      uniform vec3 hazeColor;
+      uniform float hazeDensity;
       float cliffHash(vec3 p) {
         p = fract(p * .1031);
         p += dot(p, p.yzx + 33.33);
@@ -55,6 +61,12 @@ export function shadeRavine(material: MeshStandardMaterial, maps: { color: Textu
         vec3 tX = vec3(nX + wn.zy, wn.x), tY = vec3(nY + wn.xz, wn.y), tZ = vec3(nZ + wn.xy, wn.z);
         vec3 worldNormal = normalize(tX.zyx * cliffW.x + tY.xzy * cliffW.y + tZ.xyz * cliffW.z);
         normal = normalize((viewMatrix * vec4(worldNormal, 0.)).xyz);`)
+      .replace('#include <fog_fragment>', haze ? `
+        // Each farther layer sinks deeper into the violet haze; the feet vanish into the abyss mist.
+        float hazeDistance = distance(cliffPosition, cameraPosition);
+        float hazeAmount = 1. - exp(-hazeDistance * hazeDensity);
+        hazeAmount = max(hazeAmount, smoothstep(30., -60., cliffPosition.y) * .92);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeColor, hazeAmount);` : '#include <fog_fragment>')
       .replace('#include <color_fragment>', `
       #include <color_fragment>
       vec3 cp = cliffPosition;

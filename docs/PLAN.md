@@ -37,6 +37,7 @@ Live at https://www.jankoprester.com/nether-fortress/. It is a short walk from t
   - a lantern tower with a sky-bridge
   - foundations into the cliffs
 - [x] Generated texture set (black stone, wet paving, trim, slate, oak) and a stained-glass rose window.
+- [x] Gothic windows in three designs (single lancet; two lights with a trefoil; three lights with a quatrefoil oculus), recessed behind real stone jambs, pointed arch heads, mullions and sills. The leaded glass is lit at different strengths per window: candle hot spots, curtains, some rooms dark. The lantern tower is a dark belfry room behind a lit traceried window.
 - [x] Alien storm sky:
   - vortex clouds, moon and a crescent world
   - lightning that lights the scene

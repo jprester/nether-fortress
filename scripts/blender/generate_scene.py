@@ -59,7 +59,16 @@ rock = material('Basalt', (.095, .12, .145))
 range_rock = material('Basalt range', (.08, .09, .11))
 roof = material('Spire slate', (.075, .11, .14), .15)
 gold = material('Ember', (1, .32, .055), emission=3)
-window = material('Distant candlelight', (1, .49, .16), emission=1.8)
+window = material('Distant candlelight', (1, .49, .16), emission=1.8)                 # two lights + trefoil
+window_single = material('Distant candlelight single', (1, .49, .16), emission=1.8)   # one tall lancet
+window_triple = material('Distant candlelight triple', (1, .49, .16), emission=1.8)   # three lights + oculus
+lantern_window = material('Lantern candlelight', (1, .49, .16), emission=1.8)         # belfry: always lit
+# Fixed lighting for the gate front: both towers one candle each, the gable a little brighter.
+gate_window = material('Distant candlelight triple dim', (1, .49, .16), emission=1.8)
+gable_window = material('Distant candlelight low', (1, .49, .16), emission=1.8)
+# Height / width of each design; the runtime atlas draws each at exactly this ratio (no stretching).
+WINDOW_RATIO = {'single': 3.6, 'pair': 2.5, 'triple': 1.9}
+WINDOW_MAT = {'single': window_single, 'pair': window, 'triple': window_triple}
 cloth = material('Faded crimson', (.20, .045, .038))
 oak = material('Gate oak', (.09, .06, .045))
 moon_glass = material('Moon glass', (.26, .2, .7), emission=.9)
@@ -67,7 +76,7 @@ rose_inner = material('Rose glass inner', (.85, .16, .07), emission=2.2)
 tome_page = material('Tome page', (.72, .64, .5))
 tome_leather = material('Tome leather', (.09, .035, .03))
 wax = material('Candle wax', (.62, .56, .46))
-lantern = material('Lantern glow', (1, .42, .12), emission=6)
+lantern = material('Lantern glow', (.9, .4, .14), emission=1.3)
 rose = material('Rose glass', (.85, .16, .07), emission=2.2)
 collision_mat = material('Collision proxy', (.2, .8, .4))
 
@@ -155,7 +164,7 @@ def tower(name, x, z, base, height, radius=4, pointed=True):
             box(name+' merlon',(x+math.cos(angle)*radius,base+height+.6,z+math.sin(angle)*radius),(1.1,1.7,1.1),trim)
     for y in range(int(base+5),int(base+height-2),6):
         for side in [-1,1]:
-            box(name+' window',(x+side*radius*.35,y,z+radius*.94),(.42,1.45,.09),window)
+            box(name+' window',(x+side*radius*.35,y,z+radius*.94),(.42,1.45,.09),window_single)
 
 
 def cliff(name,x,z,base,radius,height):
@@ -227,14 +236,44 @@ def strut(name, a, b, z, thickness, depth, mat=None):
     return mesh(name, v, [(0, 1, 2, 3), (4, 7, 6, 5), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)], mat or trim, castle)
 
 
-def lancets(name, x0, x1, y0, y1, z, step_x=2.2, step_y=7, w=.6, h=2.6):
+def gothic_window(name, x, y, z, w, style='pair', mat=None):
+    """A +z facing gothic window on a wall face at z: glass (texture atlas at runtime) recessed behind a
+    stone surround that stands proud of the wall: jambs, a pointed arch head, a sill and real mullions.
+
+    The arch rises .62*w above the springing, matching the runtime texture. Faces are offset so none
+    shares a plane with its neighbours (no z-fighting).
+    """
+    h = w*WINDOW_RATIO[style]
+    rise = .62*w
+    spring = y+h-rise
+    box(name, (x, y+h/2, z+.04), (w, h, .04), mat or WINDOW_MAT[style])
+    d, t = .34, .2                                   # surround depth and stone thickness
+    for side in [-1, 1]:
+        jx = x+side*(w/2+t/2-.03)
+        box(name+' jamb', (jx, (y+spring)/2, z+d/2), (t, spring-y, d), trim)
+        # Pointed head in two segments per side, following the texture's curve.
+        p0 = (jx, spring-.02)
+        p1 = (x+side*(w*.36+t/2), y+h-rise*.3)
+        p2 = (x, y+h+t*.55)
+        strut(name+' arch', p0, p1, z+d/2+.003, t, d)
+        strut(name+' arch', (p1[0]+side*.02, p1[1]-.03), p2, z+d/2-.003, t, d)
+    box(name+' sill', (x, y-.09, z+.21), (w+t*2+.16, .2, .42), trim)
+    lights = {'single': [], 'pair': [0], 'triple': [-1/6, 1/6]}[style]
+    for f in lights:
+        box(name+' mullion', (x+f*w, (y+spring)/2-.05, z+.1), (.09, spring-y-.1, .14), trim)
+
+
+def lancets(name, x0, x1, y0, y1, z, step_x=2.2, step_y=7, w=1.0, h=2.5, style='pair'):
     """Rows of tall lancet windows on a +z facing wall."""
     cols = max(1, int((x1-x0)/step_x))
     for i in range(cols):
         x = x0+(i+.5)*(x1-x0)/cols
         y = y0
         while y+h < y1:
-            box(name, (x, y+h/2, z), (w, h, .1), window)
+            if w >= .8:
+                gothic_window(name, x, y, z-.05, w, style)
+            else:
+                box(name, (x, y+h/2, z), (w, h, .1), window_single)   # arrow slits and tracery stay plain
             y += step_y
 
 
@@ -249,7 +288,7 @@ def battlements(name, a0, a1, y, at, depth=.8, along_z=False, spacing=1.7):
             box(name, (t, y+.55, at), (.9, 1.1, depth), trim)
 
 
-def gothic_tower(name, x, z, base, height, w, spire=None, window_from=None, lantern_top=False, pinnacles=True):
+def gothic_tower(name, x, z, base, height, w, spire=None, window_from=None, lantern_top=False, pinnacles=True, style=None, window_mat=None):
     """Square shaft with stepped corner buttresses, string courses, pinnacles and a needle spire."""
     mat = rng.choice(stone)
     top = base+height
@@ -268,13 +307,24 @@ def gothic_tower(name, x, z, base, height, w, spire=None, window_from=None, lant
     for side in [-1, 1]:
         battlements(name+' merlon', x-w/2+.3, x+w/2-.3, top+.45, z+side*(w/2+.1), .35, spacing=1.2)
     start = base+4 if window_from is None else window_from
-    for y in range(int(start), int(top-4), 6):
-        box(name+' lancet', (x, y+1.3, z+w/2+.04), (max(.45, w*.12), 2.6, .1), window)
+    # Each tower keeps one design; wide towers can carry the big three-light window.
+    # Chosen by name, so mirrored pairs (built side by side) always match. The shared rng is still
+    # drawn from once, so everything generated after this keeps its shape.
+    options = ['single', 'pair', 'pair'] + (['triple', 'triple'] if w >= 6 else [])
+    rng.choice(options)
+    style = style or random.Random(name).choice(options)
+    ww = {'single': min(1.0, w*.2), 'pair': min(1.5, max(1.1, w*.22)), 'triple': min(2.2, w*.28)}[style]
+    wh = ww*WINDOW_RATIO[style]
+    for y in range(int(start), int(top-wh-2.5), 8):
+        gothic_window(name+' lancet', x, y, z+w/2, ww, style, window_mat)
     drum_top = top+.45
     if lantern_top:
         # Open belfry glowing from within, like a beacon above the abyss.
         lw = w*.7
-        box(name+' lantern core', (x, top+3, z), (lw*.8, 5.2, lw*.8), lantern)
+        # A dark stone room in the belfry, lit from within through two tall traceried windows.
+        core = lw*.8
+        box(name+' lantern room', (x, top+3, z), (core, 5.2, core), mat)
+        gothic_window(name+' lantern window', x, top+.75, z+core/2, 1.45, 'pair', lantern_window)
         for sx in [-1, 1]:
             for sz in [-1, 1]:
                 box(name+' lantern post', (x+sx*lw/2, top+3, z+sz*lw/2), (.45, 5.6, .45), trim)
@@ -347,7 +397,7 @@ for side in [-1,1]:
     torch(side*5.6,-20.6,2.3,floor=1.4)
 
     # Twin gate towers with banners and needle spires.
-    gothic_tower('Gate tower',side*10,-26,0,31,6.5,spire=24,window_from=19)
+    gothic_tower('Gate tower',side*10,-26,0,31,6.5,spire=24,window_from=19,style='triple',window_mat=gate_window)   # the castle's face
     box('Gate facade',(side*8,7.5,-26),(8,15,7),group=castle,solid=True)
     for z in [-31,-37]:
         box('Gate buttress',(side*14,6,z),(2.2,12,2.5),trim)
@@ -363,7 +413,7 @@ arch('Main portal',0,0,-22.2,7.8,10,1.5,castle)
 arch('Portal archivolt',0,0,-22.75,9.6,12.6,.8,castle)
 prism('Portal gable',0,15.8,-23.3,12.5,9,1.4,trim)
 prism('Portal gable stone',0,15.8,-24.6,12,8.4,2.6,stone[1])
-box('Gable rose',(0,19.2,-22.5),(1.6,1.6,.1),window)
+box('Gable rose',(0,19.2,-22.5),(1.6,1.6,.1),gable_window)
 for side in [-1,1]:
     pinnacle('Gable pinnacle',side*6.2,15.8,-23.2,.9,6.5)
 needle('Gable finial',0,24.8,-23.3,.35,3.5,trim,4)
@@ -649,7 +699,7 @@ for side in [-1,1]:
         pinnacle('Flying pier pinnacle',px,38,z,1.3,6)
         strut('Flying buttress',(px,36),(side*11,48),z,1.1,1.4)
         strut('Flying buttress',(px,26),(side*11,34),z,1.1,1.4)
-        box('Nave clerestory',(side*11.05,42,z+4),(.1,6,1.4),window)
+        box('Nave clerestory',(side*11.05,42,z+4),(.1,6,1.4),window_single)
     battlements('Nave merlon',-72-14,-72+14,55,side*11.3,.5,along_z=True,spacing=2.5)
 
 # Crossing tower and the crown spire, the tallest point of the fortress.

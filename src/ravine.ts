@@ -83,42 +83,147 @@ export function shadeRavine(material: MeshStandardMaterial, maps: { color: Textu
   };
 }
 
-export function dressWindows(mesh: Mesh, material: MeshStandardMaterial) {
-  // The atlas holds a dark opening and two candlelit variants with identical stonework.
-  const canvas = document.createElement('canvas');
-  canvas.width=384; canvas.height=256;
-  const ctx=canvas.getContext('2d')!;
-  for(let i=0;i<3;i++) {
-    ctx.save(); ctx.translate(i*128,0);
-    ctx.beginPath(); ctx.moveTo(6,250); ctx.lineTo(6,88);
-    ctx.quadraticCurveTo(12,52,64,6); ctx.quadraticCurveTo(116,52,122,88);
-    ctx.lineTo(122,250); ctx.closePath(); ctx.fillStyle='#504b42';ctx.fill();
-    ctx.save();ctx.translate(9,14);ctx.scale(.86,.91);
-    ctx.fillStyle='#171b1d';ctx.fill();ctx.restore();
-    for(const x of [30,70]) {
-      const pane=ctx.createLinearGradient(0,65,0,236);
-      pane.addColorStop(0,i===0?'#101921':'#38271d');
-      pane.addColorStop(1,i===0?'#283037':i===1?'#bf8244':'#855735');
-      ctx.fillStyle=pane;ctx.beginPath();ctx.moveTo(x,235);ctx.lineTo(x,100);
-      ctx.quadraticCurveTo(x+2,83,x+14,67);ctx.quadraticCurveTo(x+28,83,x+28,100);
-      ctx.lineTo(x+28,235);ctx.fill();
-      ctx.fillStyle='#201f1c';for(const y of [126,176,214])ctx.fillRect(x,y,28,3);
+type WindowDesign = 'single' | 'pair' | 'triple';
+/** Height / width per design; must match WINDOW_RATIO in scripts/blender/generate_scene.py. */
+const WINDOW_RATIO: Record<WindowDesign, number> = { single: 3.6, pair: 2.5, triple: 1.9 };
+const TILE_W = 256;
+// Light per tile: 0 dark, 1 one candle, 2 warm, 3 bright. Roughly a third of windows are dark.
+const TILE_LIGHT = [0, 0, 0, 1, 1, 2, 2, 2, 3, 3];
+// Glass colours [top, bottom] per light level: deep amber to ember red, never lemon yellow.
+const WINDOW_GLASS: [string, string][] = [
+  ['#06070b', '#0f111a'], ['#160a06', '#4a2312'], ['#2c1209', '#9a4a1e'], ['#4a1c0a', '#d27434'],
+  ['#1f0d07', '#6e3418'],   // 4: low, between one candle and warm
+];
+/** How strongly each light level's candle hot spot shows (index as WINDOW_GLASS). */
+const SPOT = [0, 1, 2, 3, 1.5];
+
+function seeded(seed: number) {
+  let t = seed * 9301 + 49297;
+  return () => { t = (t * 9301 + 49297) % 233280; return t / 233280; };
+}
+
+/** A pointed arch from x=l..r, springing at `spring`, apex at `apex`, down to `bottom`. */
+function arch(ctx: CanvasRenderingContext2D, l: number, r: number, spring: number, apex: number, bottom: number) {
+  const mid = (l + r) / 2, c = apex + (spring - apex) * .35;
+  ctx.moveTo(l, bottom); ctx.lineTo(l, spring);
+  ctx.quadraticCurveTo(l, c, mid, apex); ctx.quadraticCurveTo(r, c, r, spring);
+  ctx.lineTo(r, bottom); ctx.closePath();
+}
+
+function circle(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) { ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, Math.PI * 2); }
+
+/** The glass openings of each design (lights plus tracery), as one path. */
+function openings(ctx: CanvasRenderingContext2D, design: WindowDesign, W: number, H: number) {
+  const spring = W * .62;
+  ctx.beginPath();
+  if (design === 'single') {
+    arch(ctx, 40, W - 40, spring + 20, 46, H - 26);
+  } else if (design === 'pair') {
+    const s = spring + 64;
+    arch(ctx, 34, W / 2 - 7, s, s - 70, H - 26);
+    arch(ctx, W / 2 + 7, W - 34, s, s - 70, H - 26);
+    // Trefoil in the head.
+    const cy = spring * .62;
+    circle(ctx, W / 2, cy - 18, 20); circle(ctx, W / 2 - 21, cy + 10, 20); circle(ctx, W / 2 + 21, cy + 10, 20);
+  } else {
+    const s = spring + 70, lw = (W - 68 - 2 * 14) / 3;
+    for (let i = 0; i < 3; i++) {
+      const l = 34 + i * (lw + 14);
+      arch(ctx, l, l + lw, s + (i === 1 ? -14 : 0), s - (i === 1 ? 70 : 52), H - 26);
     }
-    ctx.fillStyle='#686157';ctx.fillRect(2,245,124,7);ctx.restore();
+    // Oculus with a quatrefoil.
+    const cx = W / 2, cy = spring * .55;
+    for (const [dx, dy] of [[0, -17], [0, 17], [-17, 0], [17, 0]]) circle(ctx, cx + dx, cy + dy, 16);
   }
-  const atlas=new CanvasTexture(canvas);atlas.colorSpace=SRGBColorSpace;
-  material.map=atlas;material.color.set(0xffffff);material.emissiveMap=atlas;
-  material.emissive.set(0xffffff);material.emissiveIntensity=1.35;material.alphaTest=.45;
+}
+
+/** Gothic window tile. `glow` draws the emissive map: stone black, only lit glass bright. */
+function drawWindow(ctx: CanvasRenderingContext2D, design: WindowDesign, light: number, seed: number, glow: boolean) {
+  const W = TILE_W, H = Math.round(W * WINDOW_RATIO[design]), random = seeded(seed);
+  const spring = W * .62;
+  ctx.clearRect(0, 0, W, H);
+  // Stone: outer arch (alpha shape), then a darker inner reveal.
+  ctx.beginPath(); arch(ctx, 0, W, spring, 0, H); ctx.fillStyle = glow ? '#000' : '#3e3933'; ctx.fill();
+  ctx.beginPath(); arch(ctx, 14, W - 14, spring + 8, 20, H - 12); ctx.fillStyle = glow ? '#000' : '#1d1a17'; ctx.fill();
+  // Glass.
+  ctx.save(); openings(ctx, design, W, H); ctx.clip();
+  const [top, bottom] = WINDOW_GLASS[light];
+  const glass = ctx.createLinearGradient(0, 0, 0, H);
+  glass.addColorStop(0, glow && !light ? '#000' : top); glass.addColorStop(1, glow && !light ? '#000' : bottom);
+  ctx.fillStyle = glass; ctx.fillRect(0, 0, W, H);
+  if (light) {
+    // A candle somewhere low in the room: a soft hot spot.
+    const hx = W * (.25 + random() * .5), hy = H * (.62 + random() * .25);
+    const level = SPOT[light];
+    const spot = ctx.createRadialGradient(hx, hy, 0, hx, hy, W * (.35 + level * .12));
+    spot.addColorStop(0, `rgba(255,176,96,${.25 + level * .12})`); spot.addColorStop(1, 'rgba(255,140,60,0)');
+    ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = spot; ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'source-over';
+    // Sometimes a curtain or a shape inside blocks part of the light.
+    if (random() < .45) {
+      const cx = random() < .5 ? 0 : W * (.55 + random() * .2);
+      ctx.fillStyle = 'rgba(8,4,3,.72)'; ctx.fillRect(cx, H * (.15 + random() * .3), W * (.18 + random() * .25), H);
+    }
+  }
+  // Leaded quarries: each pane a slightly different tint and thickness of glass.
+  const q = 24;
+  for (let j = 0; j * q / 2 < H + q; j++) {
+    for (let i = -1; i * q < W + q; i++) {
+      const cx = i * q + (j % 2) * q / 2, cy = j * q / 2;
+      ctx.beginPath(); ctx.moveTo(cx, cy - q / 2); ctx.lineTo(cx + q / 2, cy); ctx.lineTo(cx, cy + q / 2); ctx.lineTo(cx - q / 2, cy); ctx.closePath();
+      const v = random();
+      ctx.fillStyle = v < .5 ? `rgba(0,0,0,${v * .5})` : `rgba(255,170,90,${(v - .5) * (light ? .18 : .04)})`;
+      ctx.fill();
+      ctx.strokeStyle = '#0b0907'; ctx.lineWidth = 2.2; ctx.stroke();
+    }
+  }
+  ctx.fillStyle = '#100d0a';
+  for (const f of design === 'single' ? [.5, .74] : [.58, .8]) ctx.fillRect(0, H * f, W, 5);   // saddle bars
+  ctx.restore();
+  // Tracery edges: a thin stone outline round every opening.
+  ctx.save(); openings(ctx, design, W, H); ctx.strokeStyle = glow ? '#000' : '#4a443c'; ctx.lineWidth = 3; ctx.stroke(); ctx.restore();
+}
+
+const windowAtlases = new Map<string, [CanvasTexture, CanvasTexture]>();
+function windowAtlas(design: WindowDesign, lights: number[]) {
+  const key = design + lights.join('');
+  if (!windowAtlases.has(key)) {
+    const make = (glow: boolean) => {
+      const W = TILE_W, H = Math.round(W * WINDOW_RATIO[design]);
+      const canvas = document.createElement('canvas'); canvas.width = W * lights.length; canvas.height = H;
+      const ctx = canvas.getContext('2d')!;
+      lights.forEach((light, i) => { ctx.save(); ctx.translate(i * W, 0); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip(); drawWindow(ctx, design, light, i * 17 + light + 1, glow); ctx.restore(); });
+      const texture = new CanvasTexture(canvas); texture.colorSpace = SRGBColorSpace; texture.anisotropy = 8;
+      return texture;
+    };
+    windowAtlases.set(key, [make(false), make(true)]);
+  }
+  return windowAtlases.get(key)!;
+}
+
+export function dressWindows(mesh: Mesh, material: MeshStandardMaterial) {
+  const name = material.name.toLowerCase();
+  const design: WindowDesign = name.includes('single') ? 'single' : name.includes('triple') ? 'triple' : 'pair';
+  // The belfry is always lit; everything else picks a lighting per window.
+  // Named overrides fix the light of hand-placed windows (the gate front).
+  const lights = name.includes('lantern') ? [3, 2] : name.includes(' dim') ? [1] : name.includes(' low') ? [4] : TILE_LIGHT;
+  const [map, glow] = windowAtlas(design, lights);
+  material.map = map; material.emissiveMap = glow;
+  material.color.set(0xffffff); material.emissive.set(0xffffff); material.emissiveIntensity = 1.15;
+  material.alphaTest = .45; material.roughness = .7; material.envMapIntensity = .3;   // old glass: dull, not a mirror
+  const tiles = lights.length;
   const g=mesh.geometry.index?mesh.geometry.toNonIndexed():mesh.geometry;
   const p=g.getAttribute('position'),uv=new Float32Array(p.count*2);
   for(let i=0;i<p.count;i+=3) {
     const xs=[0,1,2].map(j=>p.getX(i+j)), ys=[0,1,2].map(j=>p.getY(i+j));
+    // A window quad's two triangles share their bounding box, so both map to the same tile.
+    const tri=[0,1,2].map(j=>p.getZ(i+j));
     const left=Math.min(...xs),bottom=Math.min(...ys),w=Math.max(...xs)-left,h=Math.max(...ys)-bottom;
     if(w<.001||h<.001)continue;
-    const hash=Math.abs(Math.sin(left*78.23+bottom*14.13+p.getZ(i)*.6)*43758.54)%1;
-    const tile=hash<.38?0:hash<.75?1:2;
+    const hash=Math.abs(Math.sin(left*78.23+bottom*14.13+Math.max(...tri)*.6)*43758.54)%1;
+    const tile=Math.floor(hash*tiles);
     for(let j=0;j<3;j++){
-      uv[(i+j)*2]=(tile+.003+.994*(xs[j]-left)/w)/3;
+      uv[(i+j)*2]=(tile+.003+.994*(xs[j]-left)/w)/tiles;
       uv[(i+j)*2+1]=.003+.994*(ys[j]-bottom)/h;
     }
   }

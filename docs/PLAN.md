@@ -61,7 +61,7 @@ Live at https://www.jankoprester.com/nether-fortress/. It is a short walk from t
   - the generator split into a shared kit, a layout file and one module per area
   - streamed areas (`area-*.glb`), loaded in the background and drawn only nearby
   - a data-driven interaction system (doors that bar, lock and slam; notes in a reader panel; seals; the keep), with all text in `src/lore.ts`
-- [x] **The Ossuary Chapel**, the Scriptorium's mirror across the court: a chapel of stacked skulls with broken pews and a collapsed altar under storm-lit lancets, and a crypt below with the second seal, a second page from E., and a whispering grate that points to the cisterns.
+- [x] **The Ossuary Chapel**, the Scriptorium's mirror across the court: a chapel of stacked skulls with broken pews and a collapsed altar under storm-lit lancets, and a crypt reached by a stair down the central aisle, with the second seal, a second page from E., and a whispering grate that points to the cisterns.
 - [x] **The Tall One**, the first glimpse-tier threat: a too-tall silhouette seen only in lightning, nearer at each flash, gone after the fifth. After the second seal it stands once in the chapel doorway.
 - [x] The keep door takes seals (three hollows, placeholder for whatever finally opens it). Pressing in the first seal ends the prototype for now.
 - [x] Enclosing mountain ranges: two hazy rings of ridged peaks, with dips that keep the moon and crescent world visible.

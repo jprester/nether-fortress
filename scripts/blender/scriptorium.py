@@ -234,7 +234,8 @@ def build():
     candle(-25.65, sy, -43.4, .3, group)
     interactable('seal_scriptorium', 'seal', (sx, sy+1.26, sz), reach=2.2, part='seal_scriptorium')
 
-    # Fire: a torch inside the court door, one on the gallery.
+    # Fire: a torch over the court door outside, one inside it, one on the gallery.
+    torch(-15.65, COURT_DOOR_Z, base+6.4, 'wall', wall_x=-16)
     torch(SCR_X1-.35, -45.8, base+2.6, 'wall', wall_x=SCR_X1)
     torch(SCR_X0+.35, -47.3, GALLERY_Y+2.4, 'wall', wall_x=SCR_X0)
 

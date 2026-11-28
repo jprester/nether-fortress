@@ -11,6 +11,8 @@ export class Player {
   sensitivity = 1;
   invertY = false;
   pitch = 0;
+  /** Debug: fly where you look, through walls, without gravity (Space up, C down, Shift fast). */
+  flying = false;
   private jumpQueued = false;
   private readonly forward = new Vector3();
   private readonly right = new Vector3();
@@ -38,6 +40,7 @@ export class Player {
     this.pitch = MathUtils.clamp(this.pitch - dy * speed * (this.invertY ? -1 : 1), -1.48, 1.48);
   }
   update(dt: number) {
+    if (this.flying) { this.fly(dt); return; }
     this.forward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     this.right.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
     this.direction.set(0, 0, 0);
@@ -75,6 +78,25 @@ export class Player {
       const floor = this.world.capsuleIntersect(this.probe);
       if (floor && floor.normal.y > .5) this.grounded = true;
     }
+    this.syncCamera();
+  }
+  private fly(dt: number) {
+    const cos = Math.cos(this.pitch);
+    this.forward.set(-Math.sin(this.yaw) * cos, Math.sin(this.pitch), -Math.cos(this.yaw) * cos);
+    this.right.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    this.direction.set(0, 0, 0);
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) this.direction.add(this.forward);
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) this.direction.sub(this.forward);
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) this.direction.sub(this.right);
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) this.direction.add(this.right);
+    if (this.keys.has('Space')) this.direction.y += 1;
+    if (this.keys.has('KeyC')) this.direction.y -= 1;
+    const speed = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? 22 : 7;
+    this.movement.copy(this.direction.normalize()).multiplyScalar(speed * dt);
+    this.body.translate(this.movement);
+    this.velocity.set(0, 0, 0);
+    this.grounded = false;
+    this.jumpQueued = false;
     this.syncCamera();
   }
   syncCamera() {

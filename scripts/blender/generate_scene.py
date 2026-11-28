@@ -332,7 +332,8 @@ for side in [-1,1]:
     gothic_tower('Lesser spire',side*36,-68,8,34,4.2,spire=18)
     gothic_tower('High rear spire',side*9,-86,30,40,4.5,spire=24)
 
-box('Keep terrace',(0,-16.03,-66),(46,46,38))   # top 3 cm under the court paving (no z-fighting)
+# Top 3 cm under the court paving (no z-fighting); 41.8 m wide so it stops short of the chapel's crypt (x 21).
+box('Keep terrace',(0,-16.03,-66),(41.8,46,38))
 
 # The cathedral keep: a black west front with twin towers, rose window and crown spire.
 box('Cathedral nave',(0,31,-72),(22,48,30))

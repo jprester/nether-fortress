@@ -22,5 +22,6 @@ WEST_DOOR_H = 3.6                                 # the barred hall door, low en
 OSS_X0, OSS_X1, OSS_Z0, OSS_Z1 = 16.8, 27.2, -41.8, -53.4   # interior; the shell is x 16..28, z -41..-55
 OSS_CEIL = 24
 CHAPEL_WINDOWS, WINDOW_Y0, WINDOW_Y1 = [-44.6, -50.6], 16.8, 22.4   # broken clerestory lancets, above the curtain outside
-CRYPT_X0, CRYPT_Z0, CRYPT_Y = 23.5, -44.0, 4.0                   # the crypt under the altar: x 23.5..27.2, z -44..-53.4
-CSTAIR_X0, CSTAIR_Z0 = 18.5, -51.4                               # crypt stair: from x 18.5 (y 7) down to x 23.5, along the south wall
+CRYPT_X0, CRYPT_Z0, CRYPT_Y = 21.0, -44.0, 4.0                   # the crypt: x 21..27.2, z -44..-53.4, under the east half
+# The crypt stair runs down the central aisle toward the altar: from x 21.6 (y 7) to x 26 (the crypt floor).
+CSTAIR_X0, CSTAIR_X1, CSTAIR_Z0, CSTAIR_Z1 = 21.6, 26.0, -46.8, -48.4   # 1.6 m wide, room to pass the pews

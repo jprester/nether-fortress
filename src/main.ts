@@ -9,6 +9,7 @@ import { AtmosphereAudio } from './audio';
 import { clusterCandles, createGate, createShafts, interiorAmount } from './hall';
 import { Game, type Interactable } from './game';
 import { createTallOne, type ApparitionData } from './apparition';
+import { installDebug } from './debug';
 import { bindSettingsPanel, loadSettings, type Quality } from './settings';
 import { MOON_DIRECTION, createEmbers, createEnvironment, createFires, createMist, createPost, createSky } from './atmosphere';
 
@@ -96,9 +97,12 @@ const hallBounce = new THREE.PointLight('#7a68d4', 0, 26, 1.2);
 const courtSpill = new THREE.PointLight('#8270d8', 0, 42, 1.1);
 scene.add(courtSpill);
 // The chapel: a dim moon spill through its broken lancets, and the storm's flash through them.
-const chapelMoon = new THREE.PointLight('#7c6ad6', 0, 18, 1.2);
+const chapelMoon = new THREE.PointLight('#7f6fe0', 0, 30, 1);
 const chapelFlash = new THREE.PointLight('#cbc0ff', 0, 26, 1.3);
 scene.add(chapelMoon, chapelFlash);
+// The second seal's own cold light on the chest and skulls around it; it goes out when the seal is taken.
+const sealGlow = new THREE.PointLight('#5f7dff', 0, 4.5, 1.6);
+scene.add(sealGlow);
 let chapelBounds: number[] | undefined;
 hallBounce.position.set(-4, 12, -38);
 scene.add(hallBounce);
@@ -229,6 +233,7 @@ function reset() {
   gateBlocking = true;
   game?.reset();
   tallOne?.reset();
+  if (level.interactables?.some((i) => i.id === 'seal_ossuary')) sealGlow.intensity = 5;
   rebuildWorld(true);
   completed = false;
   document.body.classList.remove('complete');
@@ -275,6 +280,7 @@ document.addEventListener('keydown', (event) => {
   player.keys.add(event.code);
   if (event.code === 'Space' && !event.repeat) player.jump();
   if (event.code === 'KeyR') { reset(); notify('Returned to the passage.'); }
+  if (debugKey?.(event.code)) return;
   if (event.code === 'KeyE' && !event.repeat) {
     if (!reader.hidden) closeReader();
     else if (nearGate) openGate();
@@ -295,6 +301,27 @@ $('#sound').addEventListener('click', async () => {
     $('#sound').setAttribute('aria-pressed', String(on));
   } catch { notify('Audio could not start in this browser.'); }
 });
+// --- Debug mode (?debug): jump to places, fly, open the gate, call lightning -------
+const debugKey = params.has('debug') ? installDebug({
+  teleport(place) {
+    const [x, z, y] = place.at;
+    player.reset([x, y, z]);
+    player.yaw = place.yaw;
+    player.syncCamera();
+    closeReader();
+    // Paused or on the title screen: show the place behind the menu too.
+    if (!active) { preview.position.copy(camera.position); preview.quaternion.copy(camera.quaternion); }
+    notify(`Moved to ${place.name}.`);
+  },
+  toggleFly() { player.flying = !player.flying; notify(player.flying ? 'Fly mode: on. Space up, C down, Shift fast.' : 'Fly mode: off.'); return player.flying; },
+  openGate() { if (gate?.sealed) { gate.open(true); gate.update(0); rebuildWorld(false); notify('The gate stands open.'); } },
+  strike() { sky.strikeWithin(0); },
+  status() {
+    const p = player.body.start;   // feet, in the same terms as the places list
+    return `x ${p.x.toFixed(1)}  y ${(p.y - .34).toFixed(1)}  z ${p.z.toFixed(1)}\n${fps} FPS · ${renderer.info.render.calls} draws\nindoors ${indoors.toFixed(2)} · seals ${game?.seals ?? 0}${player.flying ? ' · flying' : ''}`;
+  },
+}) : undefined;
+
 // --- Settings ---------------------------------------------------------------
 const settingsPanel = $('#settings');
 const settingsToggle = $('#settings-toggle');
@@ -392,7 +419,7 @@ async function load() {
       footer: (text) => { $('#footer-note').textContent = text; },
       seals: showSeals,
       finish,
-      used: (id) => { if (id === 'seal_ossuary') tallOne?.arm(); },
+      used: (id) => { if (id === 'seal_ossuary') { tallOne?.arm(); sealGlow.intensity = 0; } },
     });
     scene.add(game.group);
     const haunt = level.apparitions?.find((a) => a.id === 'tall_one');
@@ -406,8 +433,14 @@ async function load() {
       scene.add(tallOne.group);
       chapelBounds = haunt.bounds;
     }
-    if (level.chapelLight) { chapelMoon.position.fromArray(level.chapelLight); chapelFlash.position.fromArray(level.chapelLight); }
+    if (level.chapelLight) {
+      chapelFlash.position.fromArray(level.chapelLight);
+      // The moon spill hangs over the middle of the nave, so the whole floor reads in cold light.
+      chapelMoon.position.fromArray(level.chapelLight).add(new THREE.Vector3(-3.5, -4, 0));
+    }
     (level.whispers ?? []).forEach((p) => audio.addWhisper(new THREE.Vector3().fromArray(p), .6));
+    const coldSeal = level.interactables?.find((i) => i.id === 'seal_ossuary');
+    if (coldSeal) { sealGlow.position.fromArray(coldSeal.at).x += .35; sealGlow.intensity = 5; }
     rebuildWorld(true);
     gatePosition.fromArray(level.end);
     if (level.well) {
@@ -525,11 +558,15 @@ function animate(now: number) {
   }
   tallOne?.update(lightning, started ? camera : preview);
   const near = chapelBounds ? (() => {
+    // Fades in as you approach, so the nave is already lit when seen through its open door. Point lights
+    // shine through walls, so beyond ~22 m it is off (the court gets at most a faint violet wash), and
+    // it stays off below the nave floor: the crypt keeps its own dark.
     const p = (started ? camera : preview).position, [x0, x1, z0, z1] = chapelBounds;
-    // Only the nave: point lights shine through floors, and the crypt below should stay dark.
-    return p.x > x0 - 2 && p.x < x1 + 2 && p.z > z0 - 2 && p.z < z1 + 2 && p.y > 6.5 ? 1 : 0;
+    const d = Math.hypot(p.x - (x0 + x1) / 2, p.z - (z0 + z1) / 2);
+    const below = p.y < 6.5 && p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1;
+    return below ? 0 : THREE.MathUtils.clamp((22 - d) / 6, 0, 1);
   })() : 0;
-  chapelMoon.intensity = 14 * near;
+  chapelMoon.intensity = 75 * near;
   chapelFlash.intensity = lightning * 240 * near;
   // Indoors the sky light fades: the hall is lit by fire, candles and the moonlit windows.
   const viewNow = started ? camera : preview;
@@ -557,7 +594,7 @@ function animate(now: number) {
     accumulator += dt;
     oldPosition.copy(player.body.end);
     while (accumulator >= fixedDt) { player.update(fixedDt); accumulator -= fixedDt; }
-    if (player.body.start.y < -30) { reset(); notify('The chasm returned you to the passage.'); }
+    if (player.body.start.y < -30 && !player.flying) { reset(); notify('The chasm returned you to the passage.'); }
     const walked = Math.hypot(player.body.end.x - oldPosition.x, player.body.end.z - oldPosition.z);
     if (player.grounded) {
       stepDistance += walked;

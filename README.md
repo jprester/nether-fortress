@@ -135,7 +135,8 @@ Touch controls are not implemented.
   - **The way out** is the stairwell in the floor: down 7 m into the undercroft, then east along a passage between the gate buttresses to the hall's west door, barred on this side. Lifting the bar opens it into the hall: a loop back to the start, and a door players have already seen barred from the hall side.
 - **The Ossuary Chapel** (`scripts/blender/ossuary.py`): the east ward hall, the Scriptorium's mirror across the court.
   - Its oak door is closed but not locked. Inside: walls of stacked skulls (`ossuary.jpg`, generated) between stone pilasters, broken pews, a collapsed altar with three candles, and two broken clerestory lancets open to the storm.
-  - Beside the entrance a stair drops 3 m into the crypt under the altar: skull walls, an ossuary chest with the second seal (cold blue-white), a page from E., and an iron grate that whispers from below (the way to the cisterns).
+  - The central aisle leads to a broad stair going down toward the altar, between low stone parapets with candle-topped posts at its head. (It first sat beside the entrance, where players walked into it in the dark and took it for falling through the floor.)
+  - The crypt below has two low wings joined round the stair's foot: the north wing ends at an ossuary chest with the second seal (cold blue-white); the south wing holds a page from E. and an iron grate that whispers from below (the way to the cisterns).
   - Lit only by the altar candles and a dim moon spill; lightning flares through the lancets (a point light driven by the sky's flash).
 - **The Tall One** (`src/apparition.ts`), the first glimpse-tier threat:
   - a procedural black silhouette, 3.6 m tall, with arms past its knees, posed differently each time
@@ -145,6 +146,19 @@ Touch controls are not implemented.
   - It never moves while seen, never touches you, and is never in steady light.
 - **Ending:** E at the keep door presses in the seals carried. With none it describes the three empty hollows; with one it ends the prototype (*"The keep remembers."*). Three would open it.
 - **Dev:** `?open` starts with the gate open, for framing interior screenshots. `?calm` turns lightning off for steady brightness measurements. `__teleport(x, z, y?, yaw?)` moves the player (y = 7 for the court and scriptorium, 10.5 for its gallery). `__fortress.game` shows seals, doors and what has been used.
+
+## Debug mode
+
+Add `?debug` to the URL (locally or on the live site) for a panel of places and shortcuts:
+
+| Key | Does |
+| --- | --- |
+| `1`–`0`, `K` | Jump to a place: passage, bridge, gate, hall, court, Scriptorium, its gallery, undercroft, chapel, crypt; `K` the keep door |
+| `F` | Fly: move where you look, through walls, no gravity. `Space` up, `C` down, `Shift` fast |
+| `G` | Open the gate instantly |
+| `L` | Lightning now (handy for the Tall One) |
+
+A **DEBUG MODE** badge on the title and pause screens shows it is on. The panel shows only while playing, with your position, FPS, draw calls, the indoor blend and seals carried. Places live in `src/debug.ts`.
 
 ## Interactables and streamed areas
 

@@ -268,16 +268,28 @@ test('the chapel door is shut until opened, then the nave and the crypt stair li
   p.yaw = -Math.PI / 2; p.keys.add('KeyW'); simulate(p, 1.3);
   assert.ok(p.body.end.x > 17.2 && Math.abs(p.body.start.y - 7.34) < .1, `Not inside the chapel: x=${p.body.end.x} y=${p.body.start.y}`);
   const q = new Player(new PerspectiveCamera(), open);
-  q.reset([17.6, 7, -52.4]); simulate(q, .5);
-  q.yaw = -Math.PI / 2; q.keys.add('KeyW');                              // east, down the crypt stair
+  q.reset([19.5, 7, -47.6]); simulate(q, .5);
+  q.yaw = -Math.PI / 2; q.keys.add('KeyW');                              // down the aisle and the crypt stair
   let lowest = Infinity;
   for (let i = 0; i < 4 * 120; i++) { q.update(1 / 120); lowest = Math.min(lowest, q.body.start.y); }
   assert.ok(lowest > 4.3, `Fell through the crypt stair: y=${lowest}`);
-  assert.ok(q.body.end.x > 23.6 && Math.abs(q.body.start.y - 4.34) < .1, `Not in the crypt: x=${q.body.end.x} y=${q.body.start.y}`);
+  assert.ok(q.body.end.x > 25.5 && Math.abs(q.body.start.y - 4.34) < .1, `Not at the stair's foot: x=${q.body.end.x} y=${q.body.start.y}`);
   const r = new Player(new PerspectiveCamera(), open);
-  r.reset([25.4, 4, -52.6]); simulate(r, .5);
-  r.yaw = Math.PI; r.keys.add('KeyW'); simulate(r, 3);                    // north to the ossuary chest
+  r.reset([26.5, 4, -45.2]); simulate(r, .5);
+  r.yaw = Math.PI / 2; r.keys.add('KeyW'); simulate(r, 4);                // west along the north wing to the chest
   const seal = level.interactables.find((i) => i.id === 'seal_ossuary').at;
-  assert.ok(Math.abs(r.body.start.y - 4.34) < .1 && Math.abs(seal[2] - r.body.end.z) < 2.2 && r.body.end.z < seal[2],
-    `Stopped short of the second seal: z=${r.body.end.z} y=${r.body.start.y}`);
+  assert.ok(Math.abs(r.body.start.y - 4.34) < .1 && Math.abs(seal[0] - r.body.end.x) < 2.2 && r.body.end.x > seal[0],
+    `Stopped short of the second seal: x=${r.body.end.x} y=${r.body.start.y}`);
+});
+
+test('walking into the chapel along either side of the doorway stays on the nave floor', () => {
+  const open = worldWithout('Sealed', 'Door_ossuary');
+  for (const z of [-50.1, -50.9, -51.7]) {
+    const p = new Player(new PerspectiveCamera(), open);
+    p.reset([13.5, 7, z]); simulate(p, .5);
+    p.yaw = -Math.PI / 2; p.keys.add('KeyW');
+    let lowest = Infinity;
+    for (let i = 0; i < 3 * 120; i++) { p.update(1 / 120); lowest = Math.min(lowest, p.body.start.y); }
+    assert.ok(lowest > 7.2, `Dropped off the nave floor entering at z=${z}: y=${lowest}`);
+  }
 });

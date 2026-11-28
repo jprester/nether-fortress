@@ -254,7 +254,6 @@ test('the ossuary chapel ships as an area, with its door, seal, page and the Tal
   assert.ok(tall && tall.spots.length >= 6, 'The Tall One has nowhere to stand');
   const [x0, x1, z0, z1] = tall.bounds;
   for (const [x, , z] of [...tall.spots, tall.final]) assert.ok(x >= x0 - .1 && x <= x1 && z >= z0 && z <= z1, `Spot outside the chapel: ${x},${z}`);
-  assert.ok(level.whispers?.length >= 1, 'No whisper under the crypt grate');
 });
 
 test('the chapel door is shut until opened, then the nave and the crypt stair lie open', () => {

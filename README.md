@@ -124,19 +124,19 @@ Touch controls are not implemented.
   - It counts as indoors, blending back out at its top.
 - **The inner court** (generator section *The inner court*): 32 × 11 m on the keep terrace, between the ward halls (moved outward for it).
   - a blind cloister arcade on the hall's back wall
-  - a well whose whispers loop from the bottom of its shaft (`well.mp3`, positional)
+  - a well (its whisper loop was removed: too high and bright against the low drone of everything else)
   - a dead tree and four faceless statues
   - braziers, and the keep's great oak door in the west portal
   - A violet spill light high above the well stands in for moonlight falling between the walls.
 - **The Scriptorium** (`scripts/blender/scriptorium.py`): the west ward hall, hollowed out. Its exterior is unchanged.
-  - The court's oak door, between two statues, stands open. Inside: bookcases (`books.jpg`, generated), reading desks with candles, a journal left open, an oak ceiling and a cold iron chandelier.
+  - The court's oak door, between two statues, stands open. Inside: oak bookcases with shelves of books in uneven runs (`book-row.jpg`, generated), reading desks with candles, a journal left open, an oak ceiling and a cold iron chandelier.
   - A stair along the south wall climbs to the west gallery, where the first seal waits in an iron reliquary.
   - **Taking the seal** makes the candles gutter; a moment later the court door slams shut and locks.
   - **The way out** is the stairwell in the floor: down 7 m into the undercroft, then east along a passage between the gate buttresses to the hall's west door, barred on this side. Lifting the bar opens it into the hall: a loop back to the start, and a door players have already seen barred from the hall side.
 - **The Ossuary Chapel** (`scripts/blender/ossuary.py`): the east ward hall, the Scriptorium's mirror across the court.
   - Its oak door is closed but not locked. Inside: walls of stacked skulls (`ossuary.jpg`, generated) between stone pilasters, broken pews, a collapsed altar with three candles, and two broken clerestory lancets open to the storm.
   - The central aisle leads to a broad stair going down toward the altar, between low stone parapets with candle-topped posts at its head. (It first sat beside the entrance, where players walked into it in the dark and took it for falling through the floor.)
-  - The crypt below has two low wings joined round the stair's foot: the north wing ends at an ossuary chest with the second seal (cold blue-white); the south wing holds a page from E. and an iron grate that whispers from below (the way to the cisterns).
+  - The crypt below has two low wings joined round the stair's foot: the north wing ends at an ossuary chest with the second seal (cold blue-white); the south wing holds a page from E. and an iron grate over the dark (the way to the cisterns).
   - Lit only by the altar candles and a dim moon spill; lightning flares through the lancets (a point light driven by the sky's flash).
 - **The Tall One** (`src/apparition.ts`), the first glimpse-tier threat:
   - a procedural black silhouette, 3.6 m tall, with arms past its knees, posed differently each time
@@ -231,7 +231,6 @@ On macOS the script detects `/Applications/Blender.app/Contents/MacOS/Blender`. 
 | `KeepDoor` | Empty at the keep's door in the inner court |
 | Scene properties `interactables`, `areas` | JSON lists exported to `level.json` (see *Interactables and streamed areas*) |
 | Scene property `apparitions` | Glimpse-tier entities: `id`, floor `spots`, a `final` place and the room `bounds` (behaviour in `src/apparition.ts`) |
-| `Whisper_*` | Empties for extra positional whisper loops (the crypt grate) |
 | `ChapelLight` | Where the chapel's moon spill and lightning flash come from |
 | `Areas` collection | One child collection per streamed area, each exported to `area-<id>.glb` |
 | `Well` | Empty at the bottom of the court's well; its whisper loop plays from here |
@@ -256,7 +255,7 @@ Material names are part of the contract too. `src/surfaces.ts` picks textures by
 | `Rose glass`, `Rose glass inner` | Rose windows (stained-glass texture, flickering) |
 | `Moon glass` | Leaded quarry glass (generated lattice, see-through) |
 | `Tome page` | The open grimoire spread (`tome-pages.jpg`, generated) |
-| `Bookshelf` | Book spines (`books.jpg`, generated), 1.2 m per tile |
+| `Book row`, `Book row red`, `Book row green` | Runs of books on real oak shelves: one row of spines (`book-row.jpg`, generated) per run, offset and tinted per material |
 | `Ossuary bones` | Stacked skulls (`ossuary.jpg`, generated), 1.6 m per tile |
 | `Tome leather`, `Candle wax`, `Journal parchment`, `Seal ember`, `Seal ember cold` | Keep their Blender colours |
 

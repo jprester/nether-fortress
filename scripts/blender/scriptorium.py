@@ -9,10 +9,14 @@ the player). The furnishings are a streamed area (area-scriptorium.glb), drawn o
 Coordinates are three.js (see layout.py). Shared rng draws are preserved where this module replaces
 solid masses that used to draw a stone tint, so the rest of the fortress keeps its look.
 """
+import random
+
 from kit import *     # noqa: F401,F403
 from layout import *  # noqa: F401,F403
 
-books = material('Bookshelf', (.35, .25, .2))
+# Book runs in three leather tints (one texture, src/surfaces.ts), so neighbouring runs never match.
+book_mats = [material('Book row', (.35, .25, .2)), material('Book row red', (.4, .18, .14)), material('Book row green', (.2, .24, .18))]
+shelf_rng = random.Random(77)   # its own sequence: the fortress's shared rng is untouched
 parchment = material('Journal parchment', (.6, .54, .42))
 seal_glow = material('Seal ember', (1, .42, .14), emission=1.1)   # warm, not a brazier: it should invite, not blaze
 
@@ -123,21 +127,48 @@ def undercroft():
 
 # --- The furnished room (streamed) ------------------------------------------------------
 
-def shelf(name, xr, yr, zr, group, solid=True):
-    """A bookcase: book spines on every face, oak uprights at the ends and an oak cornice."""
+def shelf(name, xr, yr, zr, group, face, solid=True):
+    """A bookcase against a wall, facing `face` ('+x', '-x', '+z' or '-z'): an oak carcass (sides, back,
+    plinth, cornice, shelf boards) holding runs of books of varied width, height and depth, with gaps."""
     (x0, x1), (y0, y1), (z0, z1) = sorted(xr), sorted(yr), sorted(zr)
-    slab(name, (x0, x1), (y0, y1), (z0, z1), books, group)
-    along_x = (x1-x0) > (z1-z0)
-    for end in (0, 1):
+    along_x = face in ('+z', '-z')
+    lo, hi = (x0, x1) if along_x else (z0, z1)          # the length axis
+    depth = (z1-z0) if along_x else (x1-x0)
+    back = {'+x': x0, '-x': x1, '+z': z0, '-z': z1}[face]
+    sign = 1 if face[0] == '+' else -1
+
+    def part(n, u0, u1, d0, d1, b0, b1, mat):
+        """u along the case, d out from the wall, b up from the floor."""
+        dr = (back+sign*d0, back+sign*d1)
         if along_x:
-            ex = (x0, x0+.07) if end == 0 else (x1-.07, x1)
-            slab(name+' upright', ex, (y0, y1+.02), (z0-.03, z1+.03), oak, group)
-        else:
-            ez = (z0, z0+.07) if end == 0 else (z1-.07, z1)
-            slab(name+' upright', (x0-.03, x1+.03), (y0, y1+.02), ez, oak, group)
-    slab(name+' cornice', (x0-.05, x1+.05), (y1, y1+.12), (z0-.05, z1+.05), oak, group)
+            return slab(n, (u0, u1), (b0, b1), dr, mat, group)
+        return slab(n, dr, (b0, b1), (u0, u1), mat, group)
+
+    side, board, plinth, cornice = .05, .035, .12, .1
+    part(name+' back', lo, hi, 0, .03, y0, y1, oak)
+    for u0, u1 in ((lo, lo+side), (hi-side, hi)):
+        part(name+' side', u0, u1, .02, depth, y0, y1+.002, oak)
+    part(name+' plinth', lo+side, hi-side, .03, depth-.03, y0, y0+plinth, dark)
+    part(name+' cornice', lo-.04, hi+.04, .02, depth+.04, y1, y1+cornice, oak)
+    rows = max(1, int((y1-y0-plinth)/.44))
+    row = (y1-y0-plinth)/rows
+    for r in range(rows):
+        floor = y0+plinth+r*row
+        if r:
+            part(name+' board', lo+side-.002, hi-side+.002, .03, depth-.01, floor-board, floor, oak)
+        u = lo+side+.01
+        while u < hi-side-.12:
+            w = min(shelf_rng.uniform(.2, .8), hi-side-.01-u)
+            if shelf_rng.random() < .12:                  # a gap where books were taken
+                u += shelf_rng.uniform(.08, .3)
+                continue
+            h = min(shelf_rng.uniform(.25, .37), row-board-.04)
+            front = depth-.03-shelf_rng.uniform(0, .09)     # some runs pushed back
+            deep = shelf_rng.uniform(.19, .27)
+            part(name+' books', u, u+w, front-deep, front, floor, floor+h, shelf_rng.choice(book_mats))
+            u += w+shelf_rng.uniform(.004, .03)
     if solid:
-        collider('COL_Bookcase', (x0-.05, x1+.05), (y0, y1+.12), (z0-.05, z1+.05))
+        collider('COL_Bookcase', (x0-.05, x1+.05), (y0, y1+cornice), (z0-.05, z1+.05))
 
 
 def desk(x, z, w, d, group):
@@ -190,13 +221,13 @@ def build():
     rail('Stairwell rail', (UND_X1, UND_X1+.1), (SCR_Z0, UND_Z1), base, group)
 
     # Bookcases: under and on the gallery, along the north wall either side of the stairwell, on the east wall.
-    shelf('Bookcase', (SCR_X0, SCR_X0+.55), (base, GALLERY_Y-.35), (-51.2, -42.2), group)
-    shelf('Bookcase', (-25.1, -22.3), (base, base+4.2), (SCR_Z0-.55, SCR_Z0), group)
-    shelf('Bookcase', (-18.4, SCR_X1), (base, base+4.2), (SCR_Z0-.55, SCR_Z0), group)
-    shelf('Bookcase', (SCR_X1-.55, SCR_X1), (base, base+3.6), (-45.0, -42.6), group)
-    shelf('Bookcase', (SCR_X1-.55, SCR_X1), (base, base+3.6), (-49.3, -46.6), group)
-    shelf('Bookcase', (SCR_X0, SCR_X0+.5), (GALLERY_Y, GALLERY_Y+4), (-46.4, -43.8), group)
-    shelf('Bookcase', (SCR_X0, SCR_X0+.5), (GALLERY_Y, GALLERY_Y+4), (-51.2, -48.2), group)
+    shelf('Bookcase', (SCR_X0, SCR_X0+.55), (base, GALLERY_Y-.35), (-51.2, -42.2), group, '+x')
+    shelf('Bookcase', (-25.1, -22.3), (base, base+4.2), (SCR_Z0-.55, SCR_Z0), group, '-z')
+    shelf('Bookcase', (-18.4, SCR_X1), (base, base+4.2), (SCR_Z0-.55, SCR_Z0), group, '-z')
+    shelf('Bookcase', (SCR_X1-.55, SCR_X1), (base, base+3.6), (-45.0, -42.6), group, '-x')
+    shelf('Bookcase', (SCR_X1-.55, SCR_X1), (base, base+3.6), (-49.3, -46.6), group, '-x')
+    shelf('Bookcase', (SCR_X0, SCR_X0+.5), (GALLERY_Y, GALLERY_Y+4), (-46.4, -43.8), group, '+x')
+    shelf('Bookcase', (SCR_X0, SCR_X0+.5), (GALLERY_Y, GALLERY_Y+4), (-51.2, -48.2), group, '+x')
 
     # Reading desks, candles, and the predecessor's journal left open.
     desk(-23.5, -49.0, 2.2, 1.0, group)

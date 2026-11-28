@@ -22,9 +22,10 @@ export function fortressSurfaces(anisotropy: number) {
     if (name.includes('Rose')) { dressRoseWindow(mesh, original, loader); return; }
     if (name.includes('Moon glass')) { dressLeadedGlass(mesh, original); return; }
     if (name.includes('Tome page')) { dressTomePages(mesh, original, loader); return; }
+    if (name.startsWith('Book row')) { dressBookRows(mesh, original, loader, anisotropy); return; }
     const family = name.includes('Basalt') ? 'marble' : name.startsWith('Stone') ? 'masonry' :
       name.includes('worn edges') ? 'trim' : name.includes('slate') ? 'slate' :
-      name.includes('Iron') ? 'iron' : name.includes('oak') ? 'oak' : name.includes('Bookshelf') ? 'books' : name.includes('Ossuary bones') ? 'bones' : null;
+      name.includes('Iron') ? 'iron' : name.includes('oak') ? 'oak' : name.includes('Ossuary bones') ? 'bones' : null;
     if (!family) return;
     if (family === 'marble') { dressCliffs(mesh, original, loader, anisotropy); return; }
     // Each triangle gets planar UVs in world meters, including the unwrapped Blender batches.
@@ -46,12 +47,6 @@ export function fortressSurfaces(anisotropy: number) {
           material.color.set('#7d7062');
           material.roughness = .9;
           material.envMapIntensity = .08;
-        } else if (kind === 'books') {
-          // Generated spines (public/textures/books.jpg): one tile is three shelf rows, 1.2 m square.
-          material.map = loader.load(base + 'books.jpg');
-          material.color.set('#b7a89a');
-          material.roughness = .85;
-          material.envMapIntensity = .1;
         } else if (gothic) {
           // Generated black-stone set (see README): colour, normal and derived roughness.
           const file = base + 'gothic-' + gothic.file;
@@ -100,7 +95,7 @@ export function fortressSurfaces(anisotropy: number) {
         const p=a.fromBufferAttribute(positions,j);
         // Eight meters of quilted scanned stone. Offset courses by facade depth.
         const wall = family === 'masonry' && !top;
-        const scale = family === 'books' ? 1.2 : family === 'bones' ? 1.6 : wall ? 5 : top && family === 'masonry' ? 3.5 : 3;
+        const scale = family === 'bones' ? 1.6 : wall ? 5 : top && family === 'masonry' ? 3.5 : 3;
         uv[j*2]=(top?p.x:p.dot(across))/scale;
         if (wall) uv[j*2] += (Math.abs(n.x) > Math.abs(n.z) ? p.x : p.z) * 0.021;
         uv[j*2+1]=(top?-p.z:p.dot(up))/scale;
@@ -288,4 +283,48 @@ function dressTomePages(mesh: Mesh, material: MeshStandardMaterial, loader: Text
   edgeMaterial.emissiveIntensity = 0;
   edgeMaterial.color.set('#9a8a70');
   mesh.material = [material, edgeMaterial];
+}
+
+const bookRows = new Map<string, MeshStandardMaterial>();
+// Warm candlelight pushes everything red, so the tints are spread wide: plain, aged black, cool green.
+const BOOK_TINT: Record<string, string> = { 'Book row': '#b2a290', 'Book row red': '#625c62', 'Book row green': '#78a08c' };
+
+/**
+ * Runs of books on the shelves (public/textures/book-row.jpg: generated spines, two rows to a tile, the
+ * lower one up to v = .434). Each face shows one whole row over its height, chosen and offset by a hash
+ * of where it stands, so neighbouring runs never line up; the three materials tint the leather.
+ */
+function dressBookRows(mesh: Mesh, original: MeshStandardMaterial, loader: TextureLoader, anisotropy: number) {
+  let material = bookRows.get(original.name);
+  if (!material) {
+    material = original.clone();
+    const map = loader.load(import.meta.env.BASE_URL + 'textures/book-row.jpg');
+    map.colorSpace = SRGBColorSpace; map.wrapS = RepeatWrapping; map.anisotropy = Math.min(anisotropy, 8);
+    material.map = map;
+    material.color.set(BOOK_TINT[original.name] ?? '#a8988a');
+    material.roughness = .82; material.metalness = 0; material.envMapIntensity = .1;
+    bookRows.set(original.name, material);
+  }
+  const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
+  const p = g.getAttribute('position'), uv = new Float32Array(p.count * 2);
+  const a = new Vector3(), b = new Vector3(), c = new Vector3(), across = new Vector3();
+  for (let i = 0; i < p.count; i += 3) {
+    a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2);
+    const ys = [a.y, b.y, c.y], bottom = Math.min(...ys), height = Math.max(...ys) - bottom;
+    const n = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+    across.set(n.z, 0, -n.x);
+    if (across.lengthSq() < 1e-6) across.set(1, 0, 0); else across.normalize();
+    const us = [a.dot(across), b.dot(across), c.dot(across)], left = Math.min(...us);
+    // One hash per face: both triangles of a quad share its bounding box.
+    const seed = Math.abs(Math.sin(left * 12.9898 + bottom * 78.233 + Math.round(a.x + a.z) * 3.7) * 43758.5) % 1;
+    const [v0, v1] = seed < .5 ? [.445, .99] : [.01, .425];
+    for (let j = 0; j < 3; j++) {
+      const top = Math.abs(n.y) > .5;
+      // Tops and bottoms take a thin sliver of the spine colours (page edges in shadow).
+      uv[(i + j) * 2] = seed * 7 + (us[j] - left) / .9;
+      uv[(i + j) * 2 + 1] = top ? v1 - .02 : v0 + (v1 - v0) * ([a.y, b.y, c.y][j] - bottom) / Math.max(height, 1e-4);
+    }
+  }
+  g.setAttribute('uv', new BufferAttribute(uv, 2));
+  mesh.geometry = g; mesh.material = material;
 }

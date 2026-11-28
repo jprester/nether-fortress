@@ -4,7 +4,7 @@ The court's oak door (closed, not locked) faces the Scriptorium's across the cou
 the east end under two broken lancets open to the storm; walls of skull niches line the nave. The central
 aisle leads straight to a broad stair going down toward the altar, between low parapets with candles at
 its head: the crypt beneath, where the second seal rests on an ossuary chest at the end of the north wing,
-and another page from E. lies in the south wing by a grate that whispers (the way to the cisterns).
+and another page from E. lies in the south wing by an iron grate over the dark (the way to the cisterns).
 
 Something stands in the nave when lightning breaks (src/apparition.ts): the Tall One, seen only in the
 flashes, a little nearer each time. Its places are exported from here.
@@ -178,7 +178,7 @@ def build():
     slab_xy('COL_Crypt ramp', CSTAIR_Z1, CSTAIR_Z0, (CSTAIR_X0, base-.6), (CSTAIR_X1, CRYPT_Y-.6), .6, collision_mat, collision)
 
     # The crypt: two low wings either side of the stair, joined round its foot. The north wing ends at the
-    # ossuary chest with the second seal; the south wing holds E.'s page and the whispering grate.
+    # ossuary chest with the second seal; the south wing holds E.'s page and the grate over the dark.
     niches('Crypt niches', (23.0, 26.9), (CRYPT_Z0, CRYPT_Z0-.3), CRYPT_Y+.1, CRYPT_Y+2.0, -1, group, pilasters=3)
     slab('Crypt niches', (OSS_X1-.3, OSS_X1), (CRYPT_Y+.1, CRYPT_Y+2.1), (-53.1, -44.3), bones, group)
     slab('Crypt niches', (CRYPT_X0, CRYPT_X0+.3), (CRYPT_Y+.1, CRYPT_Y+2.1), (-53.1, -49.0), bones, group)
@@ -205,7 +205,6 @@ def build():
     for k in range(5):
         gx = 21.75+k*.32
         slab('Crypt grate bar', (gx-.025, gx+.025), (CRYPT_Y, CRYPT_Y+.05), (-52.95, -51.45), dark, group)
-    marker('Whisper_00', (22.4, CRYPT_Y-5, -52.2))
     heap(26.6, CRYPT_Y, -52.7, .6, .5, group)
 
     # The storm's light: a dim moon spill through the lancets, flared by lightning at runtime.

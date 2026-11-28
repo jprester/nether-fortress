@@ -50,7 +50,7 @@ There is something in the chapel above. It stands there when the sky breaks. I h
 
 It does not walk. I have never once seen it walk.
 
-The last seal is below this grate. Listen to it. The water goes down there and does not come up, and neither, I think, will I.
+The last seal is below this grate. The water goes down there and does not come up, and neither, I think, will I.
 
 — E.`,
   },

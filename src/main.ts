@@ -21,7 +21,6 @@ type Level = {
   /** Streamed areas: furnishings drawn only while the camera is near their x/z bounds. */
   areas?: { id: string; file: string; bounds: number[] }[];
   apparitions?: ApparitionData[];
-  whispers?: number[][];
   chapelLight?: number[];
 };
 // Wide enough that a room is drawn when seen through its open door from across the court.
@@ -438,13 +437,11 @@ async function load() {
       // The moon spill hangs over the middle of the nave, so the whole floor reads in cold light.
       chapelMoon.position.fromArray(level.chapelLight).add(new THREE.Vector3(-3.5, -4, 0));
     }
-    (level.whispers ?? []).forEach((p) => audio.addWhisper(new THREE.Vector3().fromArray(p), .6));
     const coldSeal = level.interactables?.find((i) => i.id === 'seal_ossuary');
     if (coldSeal) { sealGlow.position.fromArray(coldSeal.at).x += .35; sealGlow.intensity = 5; }
     rebuildWorld(true);
     gatePosition.fromArray(level.end);
     if (level.well) {
-      audio.setWell(new THREE.Vector3().fromArray(level.well));
       courtSpill.position.fromArray(level.well).setY(level.well[1] + 26);
       courtSpill.intensity = 140;
     }

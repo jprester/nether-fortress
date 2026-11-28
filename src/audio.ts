@@ -6,10 +6,16 @@ import { Vector3 as V3 } from 'three';
  * footsteps, distant moans, thunder and a very quiet dark-ambient bed.
  */
 const FILES = ['wind', 'torch', 'music', 'steps', 'seal', 'moan-1', 'moan-2', 'thunder-1', 'thunder-2', 'door', 'hall',
-  'slam', 'bar', 'relic', 'page', 'exhale', 'bones'] as const;
+  'slam', 'bar', 'relic', 'page', 'exhale', 'bones', 'bell', 'blade', 'struggle', 'rite', 'hit', 'wake', 'hollow',
+  'hollow-draw-1', 'hollow-draw-2', 'hollow-rise', 'hollow-sleep'] as const;
 // Levels for one-shots cued by the game: a heavy slam, the bar, the seal's hum, a page.
-const CUE_LEVEL: Partial<Record<Sound, number>> = { slam: 1, bar: .85, relic: .9, page: .7, seal: .9, door: .55, exhale: 1, bones: .9 };
+const CUE_LEVEL: Partial<Record<Sound, number>> = { slam: 1, bar: .85, relic: .9, page: .7, seal: .9, door: .55, exhale: 1, bones: .9,
+  bell: .8, blade: .45, struggle: .8, rite: .9, hit: 1, wake: .9,
+  // The Hollow is heard more than seen, but never loudly.
+  'hollow-draw-1': .5, 'hollow-draw-2': .5, 'hollow-rise': .65 };
 type Sound = typeof FILES[number];
+export type Cue = 'slam' | 'bar' | 'relic' | 'page' | 'seal' | 'door' | 'exhale' | 'bones' | 'bell' | 'blade' | 'struggle' | 'rite' | 'hit' | 'wake'
+  | 'hollow-draw-1' | 'hollow-draw-2' | 'hollow-rise';
 const STEP_SLOT = .6, STEP_COUNT = 10;
 
 export class AtmosphereAudio {
@@ -176,6 +182,19 @@ export class AtmosphereAudio {
     source.start(0, index * STEP_SLOT, STEP_SLOT - .05);
   }
 
+  /** Someone else's footstep, somewhere in the world (a cultist's bare feet and robe). */
+  stepAt(position: Vector3, level = .55) {
+    const ctx = this.context, buffer = this.buffers.get('steps');
+    if (!this.enabled || !ctx || !buffer || !this.ambienceBus) return;
+    const source = ctx.createBufferSource(); source.buffer = buffer;
+    source.playbackRate.value = .8 + Math.random() * .1;
+    const gain = ctx.createGain(); gain.gain.value = level;
+    const panner = new PannerNode(ctx, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 1.5, rolloffFactor: 1.2,
+      positionX: position.x, positionY: position.y + .1, positionZ: position.z });
+    source.connect(gain).connect(panner).connect(this.ambienceBus);
+    source.start(0, Math.floor(Math.random() * STEP_COUNT) * STEP_SLOT, STEP_SLOT - .05);
+  }
+
   /** Thunder follows the flash after a delay that suggests distance. */
   thunder() {
     if (!this.enabled) return;
@@ -185,9 +204,33 @@ export class AtmosphereAudio {
 
   seal() { this.oneShot('seal', .9, 1); }
   /** A one-shot at a place in the world (doors, the seal, a page turning). */
-  cue(name: 'slam' | 'bar' | 'relic' | 'page' | 'seal' | 'door' | 'exhale' | 'bones', position?: Vector3) {
-    this.oneShot(name, CUE_LEVEL[name] ?? .9, name === 'door' ? 1.15 : 1, position);
+  cue(name: Cue, position?: Vector3, rate = name === 'door' ? 1.15 : 1) {
+    this.oneShot(name, CUE_LEVEL[name] ?? .9, rate, position);
   }
+
+  private placed = new Map<Sound, { gain: GainNode; panner: PannerNode }>();
+  /** A loop at a place in the world, faded to `level` (0 silences it). */
+  private placedLoop(name: Sound, position: Vector3, level: number, refDistance: number, rolloffFactor: number) {
+    const ctx = this.context;
+    if (!ctx || !this.ambienceBus || !this.buffers.has(name)) return;
+    let loop = this.placed.get(name);
+    if (!loop) {
+      const panner = new PannerNode(ctx, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance, rolloffFactor });
+      const gain = ctx.createGain(); gain.gain.value = 0;
+      gain.connect(panner); panner.connect(this.ambienceBus); panner.connect(this.reverb!);
+      this.loopSource(name, 1, gain);
+      loop = { gain, panner }; this.placed.set(name, loop);
+    }
+    const t = ctx.currentTime;
+    loop.panner.positionX.setTargetAtTime(position.x, t, .1);
+    loop.panner.positionY.setTargetAtTime(position.y, t, .1);
+    loop.panner.positionZ.setTargetAtTime(position.z, t, .1);
+    loop.gain.gain.setTargetAtTime(this.enabled ? level : 0, t, .4);
+  }
+  /** A looping low presence (the Hollow awake) at a place in the world; level 0 silences it. */
+  presence(position: Vector3, level: number) { this.placedLoop('hollow', position, level, 2, .8); }
+  /** The Hollow asleep: slow breathing from its recess, heard only close by. */
+  sleeper(position: Vector3, level: number) { this.placedLoop('hollow-sleep', position, level, 1.5, 1.5); }
 
   /** 0 outdoors .. 1 inside the hall. */
   setInterior(amount: number) { this.interior = amount; }

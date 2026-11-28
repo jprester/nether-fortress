@@ -57,6 +57,7 @@ Touch controls are not implemented.
 | `public/draco/` | Draco decoder from three.js, used to load `terrain.glb` |
 | `public/textures/`, `public/audio/` | Generated assets used by the game |
 | `archive/` | Unused older textures, kept locally (gitignored) |
+| `docs/DESIGN.md` | The settled design: premise, story rules, core mechanics |
 | `docs/PLAN.md` | Vision, status, roadmap and open questions |
 
 ## Look and atmosphere

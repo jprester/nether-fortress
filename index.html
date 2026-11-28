@@ -26,10 +26,20 @@
       </section>
       <div class="chapter-note"><span class="note-rule"></span><p>A forgotten crossing.<br />A place that should have stayed asleep.</p></div>
     </main>
+    <div id="harm" aria-hidden="true"></div>
+    <div id="fade" aria-hidden="true"></div>
     <div id="hud" hidden>
       <div class="crosshair" aria-hidden="true"></div>
       <div class="location"><span class="eyebrow">YOUR PATH</span><span id="location-name">The forgotten passage</span></div>
       <div id="prompt" role="status" hidden><kbd>E</kbd> Touch the seal</div>
+      <div id="rite" aria-label="Light rite" hidden>
+        <svg viewBox="0 0 60 60" aria-hidden="true">
+          <circle class="rite-track" cx="30" cy="30" r="25" />
+          <circle class="rite-charge" cx="30" cy="30" r="25" pathLength="100" />
+          <g class="rite-glyph"><circle cx="30" cy="30" r="5.5" /><path d="M30 14v7M30 39v7M14 30h7M39 30h7M19.5 19.5l4.6 4.6M35.9 35.9l4.6 4.6M40.5 19.5l-4.6 4.6M24.1 35.9l-4.6 4.6" /></g>
+        </svg>
+        <span class="eyebrow">LIGHT RITE</span><kbd>RIGHT CLICK</kbd>
+      </div>
       <div id="seals" aria-label="Seals found" hidden><span></span><span></span><span></span></div>
       <div class="play-controls"><kbd>SHIFT</kbd> run <span>·</span> <kbd>R</kbd> restart <span>·</span> <kbd>ESC</kbd> pause</div>
     </div>

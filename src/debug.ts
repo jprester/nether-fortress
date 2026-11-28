@@ -4,7 +4,7 @@
  */
 export type Place = { name: string; at: [number, number, number]; yaw: number };
 
-/** [x, z, y] floor positions (y = 0 bridge and hall, 7 court level, 10.5 gallery, 4 crypt) and the way to face. */
+/** [x, z, y] floor positions (y = 0 bridge and hall, 7 court level, 10.5 gallery, 4 crypt, -14 the Vigil) and the way to face. */
 export const PLACES: Place[] = [
   { name: 'Passage (start)', at: [0, 103, 0], yaw: 0 },
   { name: 'Bridge', at: [0, 50, 0], yaw: 0 },
@@ -17,6 +17,7 @@ export const PLACES: Place[] = [
   { name: 'Ossuary chapel', at: [17.8, -47.6, 7], yaw: -Math.PI / 2 },
   { name: 'Crypt', at: [26.4, -45.3, 4], yaw: Math.PI / 2 },
   { name: 'Keep door', at: [0, -52.5, 7], yaw: 0 },
+  { name: 'The Vigil (combat test)', at: [0, -60.5, -14], yaw: 0 },
 ];
 
 export type DebugActions = {
@@ -30,7 +31,7 @@ export type DebugActions = {
 export function installDebug(actions: DebugActions) {
   const panel = document.createElement('aside');
   panel.id = 'debug';
-  const keyFor = (i: number) => (i < 9 ? String(i + 1) : i === 9 ? '0' : i === 10 ? 'K' : '');
+  const keyFor = (i: number) => (i < 9 ? String(i + 1) : i === 9 ? '0' : i === 10 ? 'K' : i === 11 ? 'V' : '');
   panel.innerHTML = `<strong>DEBUG</strong>
     <div class="debug-places">${PLACES.map((p, i) => `<button data-place="${i}"><kbd>${keyFor(i) || '·'}</kbd>${p.name}</button>`).join('')}</div>
     <div class="debug-keys">
@@ -44,7 +45,7 @@ export function installDebug(actions: DebugActions) {
   // On the title and pause screens the panel is hidden; a badge says debug mode is on.
   const badge = document.createElement('div');
   badge.id = 'debug-badge';
-  badge.innerHTML = '<strong>DEBUG MODE</strong> · <kbd>1</kbd>–<kbd>0</kbd> <kbd>K</kbd> places · <kbd>F</kbd> fly · <kbd>G</kbd> gate · <kbd>L</kbd> lightning';
+  badge.innerHTML = '<strong>DEBUG MODE</strong> · <kbd>1</kbd>–<kbd>0</kbd> <kbd>K</kbd> places · <kbd>V</kbd> the Vigil · <kbd>F</kbd> fly · <kbd>G</kbd> gate · <kbd>L</kbd> lightning';
   document.body.appendChild(badge);
   const fly = panel.querySelector<HTMLElement>('#debug-fly')!;
   const status = panel.querySelector<HTMLElement>('#debug-status')!;
@@ -60,6 +61,7 @@ export function installDebug(actions: DebugActions) {
       return true;
     }
     if (code === 'KeyK' && PLACES[10]) { actions.teleport(PLACES[10]); return true; }
+    if (code === 'KeyV' && PLACES[11]) { actions.teleport(PLACES[11]); return true; }
     if (code === 'KeyF') { fly.textContent = actions.toggleFly() ? 'ON' : 'off'; return true; }
     if (code === 'KeyG') { actions.openGate(); return true; }
     if (code === 'KeyL') { actions.strike(); return true; }

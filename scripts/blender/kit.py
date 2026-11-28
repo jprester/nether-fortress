@@ -442,6 +442,21 @@ def rail(name, xr, zr, y, group):
     collider('COL_Rail', (x0-.05, x1+.05), (y, y+1.2), (z0-.05, z1+.05))
 
 
+CULTISTS = []        # the cult's watchers: routes and stances; written to level.json (behaviour in src/cultist.ts)
+NAV = []             # walkable points for the cultists; the runtime links those that can see each other
+
+
+def cultist(id, route, stance='patrol', facing=0.0):
+    """A cultist: 'patrol' walks the route (three.js floor points) in a loop; 'pray' kneels at route[0]
+    facing `facing` (radians, 0 = toward -z); 'pace' walks the route out and back, pausing at each end."""
+    CULTISTS.append({'id': id, 'stance': stance, 'facing': facing,
+                     'route': [[round(v, 3) for v in p] for p in route]})
+
+
+def nav(*points):
+    NAV.extend([round(v, 3) for v in p] for p in points)
+
+
 APPARITIONS = []     # things seen only in glimpses; written to level.json (behaviour in src/apparition.ts)
 
 

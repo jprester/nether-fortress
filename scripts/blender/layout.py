@@ -25,3 +25,11 @@ CHAPEL_WINDOWS, WINDOW_Y0, WINDOW_Y1 = [-44.6, -50.6], 16.8, 22.4   # broken cle
 CRYPT_X0, CRYPT_Z0, CRYPT_Y = 21.0, -44.0, 4.0                   # the crypt: x 21..27.2, z -44..-53.4, under the east half
 # The crypt stair runs down the central aisle toward the altar: from x 21.6 (y 7) to x 26 (the crypt floor).
 CSTAIR_X0, CSTAIR_X1, CSTAIR_Z0, CSTAIR_Z1 = 21.6, 26.0, -46.8, -48.4   # 1.6 m wide, room to pass the pews
+
+# The Vigil: the cult's watch hall, cut into the rock under the keep (the combat test slice).
+# Reached from the debug panel for now; nothing above it can see in, and its lights stay down here.
+VIG_Y = -14.0                                         # floor height, 21 m under the court
+VIG_X0, VIG_X1, VIG_Z0, VIG_Z1 = -6.0, 6.0, -64.0, -82.0   # the hall's interior
+VIG_CEIL = VIG_Y+6.5
+VIG_PILLARS_X, VIG_PILLARS_Z = 3.4, [-67.5, -71.5, -75.5]
+VIG_CELL_DOOR_Z, VIG_SIDE_DOOR_Z = -71.0, -77.5       # east door to the sleeping cell, west door to the tablet

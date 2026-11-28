@@ -18,6 +18,7 @@ from kit import *     # noqa: F401,F403  collections, materials, the gothic voca
 from layout import *  # noqa: F401,F403
 import scriptorium
 import ossuary
+import vigil
 
 root = Path(arguments().project_root)
 
@@ -485,11 +486,15 @@ mountain_ring('Far range', 400, 530, .5, -60, 330, 7.7, 400, 20)
 scriptorium.build()
 # --- The Ossuary Chapel (east ward hall) and its crypt ---------------------------------
 ossuary.build()
+# --- The Vigil: the cult's watch hall under the keep (combat test slice) -----------------
+vigil.build()
 
 marker('PlayerSpawn',(0,0,103))
 bpy.context.scene['interactables'] = json.dumps(INTERACTABLES)
 bpy.context.scene['areas'] = json.dumps(AREAS)
 bpy.context.scene['apparitions'] = json.dumps(APPARITIONS)
+bpy.context.scene['cultists'] = json.dumps(CULTISTS)
+bpy.context.scene['nav'] = json.dumps(NAV)
 bpy.context.scene.unit_settings.system='METRIC'
 bpy.context.scene.unit_settings.scale_length=1
 bpy.context.preferences.filepaths.file_preview_type='NONE'

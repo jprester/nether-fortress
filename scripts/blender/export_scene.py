@@ -132,6 +132,11 @@ def export(root):
     data['areas'] = [{'id': a['id'], 'file': f"area-{a['id']}.glb", 'bounds': a['bounds']} for a in areas]
     data['interactables'] = json.loads(bpy.context.scene.get('interactables', '[]'))
     data['apparitions'] = json.loads(bpy.context.scene.get('apparitions', '[]'))
+    data['cultists'] = json.loads(bpy.context.scene.get('cultists', '[]'))
+    data['nav'] = json.loads(bpy.context.scene.get('nav', '[]'))
+    for name, key in [('HollowSource', 'hollow'), ('VigilSpawn', 'vigilSpawn')]:
+        if bpy.data.objects.get(name):
+            data[key] = marker(name)
     if 'interiors' in bpy.context.scene:
         # Flat [xMin, xMax, zMin, zMax, fade] groups of five -> one list per interior volume.
         flat = list(bpy.context.scene['interiors'])

@@ -27,3 +27,22 @@ body.shot #overlay, body.shot .masthead, body.shot footer { display: none !impor
 #settings>footer span{font-size:10px;color:#7e8b8e;letter-spacing:.1em}
 #debug{position:fixed;top:84px;left:20px;z-index:12;width:236px;background:#070b10e6;border:1px solid #c4a16f55;padding:12px 14px;font-size:11px;color:#c9cfcb;line-height:1.6}#debug strong{color:var(--gold);letter-spacing:.2em;font-size:10px}.debug-places{display:flex;flex-direction:column;margin:8px 0}.debug-places button{all:unset;cursor:pointer;padding:2px 0;color:#d8dcd5}.debug-places button:hover{color:#ebce9f}.debug-places kbd,.debug-keys kbd{display:inline-block;min-width:14px;margin-right:8px;color:var(--gold)}#debug pre{margin:8px 0 0;font:10px/1.5 monospace;color:#9aa39f;white-space:pre-wrap}body.shot #debug,body:not(.playing) #debug{display:none}
 #debug-badge{position:fixed;top:30px;left:50%;transform:translateX(-50%);z-index:12;background:#2a1408e8;border:1px solid #d8a35a;padding:7px 14px;font-size:11px;letter-spacing:.06em;color:#e8d5b5}#debug-badge strong{color:#ffb85c;letter-spacing:.2em}#debug-badge kbd{color:#ffcf8a}body.playing #debug-badge,body.shot #debug-badge{display:none}
+
+/* The Vigil: a dark-red vignette while wounded, and the black of dying and waking. */
+#harm{position:fixed;inset:0;pointer-events:none;z-index:3;opacity:0;background:radial-gradient(ellipse at center,transparent 38%,#2a0303cc 78%,#000 100%)}
+#fade{position:fixed;inset:0;pointer-events:none;z-index:3;opacity:0;background:#000}
+
+/* The light rite: a sigil that fills as the rite comes back, and wakes when it is ready. */
+#rite{position:absolute;left:50%;bottom:104px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:5px;transition:opacity .6s;opacity:.55}
+#rite svg{width:58px;height:58px;overflow:visible}
+#rite .rite-track{fill:none;stroke:#c4a16f26;stroke-width:1.2}
+#rite .rite-charge{fill:none;stroke:#c4a16f99;stroke-width:1.6;stroke-dasharray:100;stroke-dashoffset:calc(100 - var(--charge,1) * 100);transform:rotate(-90deg);transform-origin:30px 30px;transition:stroke .4s}
+#rite .rite-glyph{fill:none;stroke:#8d8676;stroke-width:1.4;stroke-linecap:round;transition:stroke .4s,filter .4s}
+#rite .eyebrow{font-size:9px;letter-spacing:.24em;color:#a2977f}
+#rite kbd{font-size:9px;color:#7f8686;letter-spacing:.12em}
+#rite.ready{opacity:1}
+#rite.ready .rite-charge{stroke:#dfe5ff}
+#rite.ready .rite-glyph{stroke:#eef1ff;filter:drop-shadow(0 0 4px #b8c4ff) drop-shadow(0 0 10px #8fa0ff88);animation:rite-breathe 3s ease-in-out infinite}
+#rite.spent svg{animation:rite-spent .9s ease-out}
+@keyframes rite-breathe{50%{filter:drop-shadow(0 0 2px #b8c4ff) drop-shadow(0 0 5px #8fa0ff44)}}
+@keyframes rite-spent{0%{filter:drop-shadow(0 0 18px #fff) brightness(3)}100%{filter:none}}

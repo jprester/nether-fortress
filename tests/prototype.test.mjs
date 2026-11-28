@@ -51,7 +51,7 @@ test('the entire center route reaches the gate without falling or snagging', () 
   const p = makePlayer();
   p.keys.add('KeyW');
   let lowest = Infinity;
-  for (let i = 0; i < 36*120; i++) { p.update(1/120); lowest = Math.min(lowest, p.body.start.y); }
+  for (let i = 0; i < 48*120; i++) { p.update(1/120); lowest = Math.min(lowest, p.body.start.y); }   // ~124 m at 3 m/s
   assert.ok(lowest > .30, `Fell through the route: y=${lowest}`);
   assert.ok(p.body.end.z < -21 && p.body.end.z > -23, `Stopped at z=${p.body.end.z}`);
   assert.ok(p.body.end.z > level.end[2], 'Walked through the sealed door');
@@ -264,7 +264,7 @@ test('the chapel door is shut until opened, then the nave and the crypt stair li
   const open = worldWithout('Sealed', 'Door_ossuary');
   const p = new Player(new PerspectiveCamera(), open);
   p.reset([13.5, 7, -50.9]); simulate(p, .5);
-  p.yaw = -Math.PI / 2; p.keys.add('KeyW'); simulate(p, 1.3);
+  p.yaw = -Math.PI / 2; p.keys.add('KeyW'); simulate(p, 1.9);
   assert.ok(p.body.end.x > 17.2 && Math.abs(p.body.start.y - 7.34) < .1, `Not inside the chapel: x=${p.body.end.x} y=${p.body.start.y}`);
   const q = new Player(new PerspectiveCamera(), open);
   q.reset([19.5, 7, -47.6]); simulate(q, .5);

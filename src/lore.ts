@@ -58,6 +58,19 @@ The last seal is below this grate. The water goes down there and does not come u
     prompt: 'Take the seal',
     notice: 'The second seal. It is cold, and it is wet, though nothing down here is.',
   },
+  vigil_tablet: {
+    prompt: 'Read the tablet',
+    title: 'A tablet of black stone, cut with the cult\'s glyphs',
+    body: `Most of the marks will not hold still under your eyes. A few you can read, or nearly:
+
+…the watch is KEPT … ⸸ ⸸ ⸸ … it SLEEPS in the wall's hollow and is fed on ⸸ ⸸ …
+
+… when the hall is LOUD it COMES. It does not know ⸸ ⸸ from ours. Kneel, and let it pass …
+
+… ring the bell only for a ⸸ ⸸. Never for less.
+
+The rest is the circle with the broken cross, over and over, until the stone runs out.`,
+  },
   west_door: {
     prompt: 'Lift the bar',
     lockedPrompt: 'Try the door',

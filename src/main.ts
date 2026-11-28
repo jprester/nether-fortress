@@ -10,6 +10,7 @@ import { clusterCandles, createGate, createShafts, interiorAmount } from './hall
 import { Game, type Interactable } from './game';
 import { createTallOne, type ApparitionData } from './apparition';
 import { installDebug } from './debug';
+import { createVigil, type VigilLevel } from './vigil';
 import { bindSettingsPanel, loadSettings, type Quality } from './settings';
 import { MOON_DIRECTION, createEmbers, createEnvironment, createFires, createMist, createPost, createSky } from './atmosphere';
 
@@ -22,7 +23,7 @@ type Level = {
   areas?: { id: string; file: string; bounds: number[] }[];
   apparitions?: ApparitionData[];
   chapelLight?: number[];
-};
+} & Omit<VigilLevel, 'torches' | 'areas'>;
 // Wide enough that a room is drawn when seen through its open door from across the court.
 const AREA_MARGIN = 20;
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
@@ -145,6 +146,10 @@ let nearGate = false;
 let gate: ReturnType<typeof createGate> | undefined;
 let game: Game | undefined;
 let tallOne: ReturnType<typeof createTallOne> | undefined;
+let vigil: ReturnType<typeof createVigil> | undefined;
+const fadeView = $('#fade'), harmView = $('#harm');
+const riteView = $('#rite');
+let riteReady = true;
 let readingAt: THREE.Vector3 | undefined;
 const areas: { root: THREE.Object3D; bounds: number[] }[] = [];
 const colliderByName = new Map<string, THREE.Object3D>();
@@ -232,6 +237,7 @@ function reset() {
   gateBlocking = true;
   game?.reset();
   tallOne?.reset();
+  vigil?.reset();
   if (level.interactables?.some((i) => i.id === 'seal_ossuary')) sealGlow.intensity = 5;
   rebuildWorld(true);
   completed = false;
@@ -269,7 +275,12 @@ document.addEventListener('pointerlockchange', () => {
   } else if (!dragLook) pause();
 });
 document.addEventListener('pointerlockerror', () => { if (!active) begin(true); });
-canvas.addEventListener('mousedown', (event) => { if (active && dragLook && event.button === 0) { dragging = true; event.preventDefault(); } });
+canvas.addEventListener('mousedown', (event) => {
+  // In the Vigil the mouse fights: left the blade, right the light rite (drag-look keeps the left button).
+  if (active && !(dragLook && event.button === 0) && vigil?.press(event.button)) { event.preventDefault(); return; }
+  if (active && dragLook && event.button === 0) { dragging = true; event.preventDefault(); }
+});
+canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 document.addEventListener('mouseup', () => { dragging = false; });
 document.addEventListener('mousemove', (event) => { if (active && (!dragLook || dragging)) player.look(event.movementX, event.movementY); });
 document.addEventListener('keydown', (event) => {
@@ -432,6 +443,30 @@ async function load() {
       scene.add(tallOne.group);
       chapelBounds = haunt.bounds;
     }
+    // The Vigil, the combat test slice under the keep.
+    vigil = createVigil(level, world, player, camera, {
+      cue: (name, at, rate) => audio.cue(name, at, rate),
+      step: (at) => audio.stepAt(at),
+      presence: (at, amount) => audio.presence(at, amount),
+      sleeper: (at, level) => audio.sleeper(at, level),
+      notify,
+      flame: (index, scale) => fires?.setScale(index, scale),
+      rite: (charge, shown) => {
+        riteView.hidden = !shown;
+        if (!shown) return;
+        riteView.style.setProperty('--charge', charge.toFixed(3));
+        const ready = charge >= 1;
+        if (riteReady && !ready) { riteView.classList.remove('spent'); void riteView.offsetWidth; riteView.classList.add('spent'); }
+        riteView.classList.toggle('ready', ready);
+        riteReady = ready;
+      },
+    });
+    if (vigil) {
+      scene.add(vigil.group, vigil.fill); scene.add(camera);
+      const dressed = vigil;
+      loader.loadAsync(`${import.meta.env.BASE_URL}models/cultist.glb`).then((model) => dressed.dress(model))
+        .catch((error) => console.error('cultist.glb', error));
+    }
     if (level.chapelLight) {
       chapelFlash.position.fromArray(level.chapelLight);
       // The moon spill hangs over the middle of the nave, so the whole floor reads in cold light.
@@ -528,7 +563,7 @@ function assignTorchLights(view: THREE.Camera, time: number) {
     const fade = THREE.MathUtils.clamp((edge - Math.sqrt(torchDistance[index])) / 5, 0, 1);
     // Braziers roar; candle clusters only waver, so nearby walls do not pulse.
     const flicker = strength >= 1 ? Math.sin(time * 3.1 + index * 7) * 2.4 + Math.sin(time * 6.7 + index) * 1.1 + Math.sin(time * 1.3 + index * 2) * 1.2 : Math.sin(time * 2.1 + index * 3) * .9 + Math.sin(time * 4.7 + index) * .5;
-    light.intensity = (30 + flicker) * fade * strength * (low ? .6 : 1);
+    light.intensity = (30 + flicker) * fade * strength * (low ? .6 : 1) * (vigil?.lightScale(torchPositions[index]) ?? 1);
   });
 }
 
@@ -578,9 +613,12 @@ function animate(now: number) {
   if (gate && gateBlocking && gate.passable) rebuildWorld(false);
   const viewing = started ? camera : preview;
   for (const area of areas) {
-    const [x0, x1, z0, z1] = area.bounds, p = viewing.position;
-    area.root.visible = p.x > x0 - AREA_MARGIN && p.x < x1 + AREA_MARGIN && p.z > z0 - AREA_MARGIN && p.z < z1 + AREA_MARGIN;
+    const [x0, x1, z0, z1, y0, y1] = area.bounds, p = viewing.position;
+    // An optional height range keeps a room under the court from drawing while you stand above it.
+    area.root.visible = p.x > x0 - AREA_MARGIN && p.x < x1 + AREA_MARGIN && p.z > z0 - AREA_MARGIN && p.z < z1 + AREA_MARGIN
+      && (y0 === undefined || (p.y > y0 - 2 && p.y < y1 + 2));
   }
+  vigil?.update(dt, time, active && ready, (v) => { fadeView.style.opacity = String(v); }, (v) => { harmView.style.opacity = String(v); });
   shafts?.update(time);
   updateMist(time);
   fires?.update(time);
@@ -590,12 +628,12 @@ function animate(now: number) {
   if (active && ready) {
     accumulator += dt;
     oldPosition.copy(player.body.end);
-    while (accumulator >= fixedDt) { player.update(fixedDt); accumulator -= fixedDt; }
+    while (accumulator >= fixedDt) { if (!vigil?.frozen) player.update(fixedDt); accumulator -= fixedDt; }
     if (player.body.start.y < -30 && !player.flying) { reset(); notify('The chasm returned you to the passage.'); }
     const walked = Math.hypot(player.body.end.x - oldPosition.x, player.body.end.z - oldPosition.z);
     if (player.grounded) {
       stepDistance += walked;
-      if (stepDistance > 2) { audio.footstep(); stepDistance = 0; }
+      if (stepDistance > 1.6) { audio.footstep(); vigil?.footstep(); stepDistance = 0; }   // a shorter, wary stride
     }
     camera.getWorldDirection(facing);
     toGate.copy(gatePosition).sub(camera.position);
@@ -606,7 +644,7 @@ function animate(now: number) {
     prompt.hidden = !promptText;
     if (promptText && prompt.dataset.text !== promptText) { prompt.dataset.text = promptText; prompt.innerHTML = `<kbd>E</kbd> ${promptText}`; }
     const z = player.body.end.z;
-    $('#location-name').textContent = z > 85 ? 'The forgotten passage' : z > 69 ? 'The outer gatehouse' : z > 6 ? 'The crossing' : z > -14 ? 'The silent forecourt' : z > -24 ? (gate?.sealed ? 'The sealed gate' : 'The open gate')
+    $('#location-name').textContent = player.body.start.y < -8 ? 'The vigil' : z > 85 ? 'The forgotten passage' : z > 69 ? 'The outer gatehouse' : z > 6 ? 'The crossing' : z > -14 ? 'The silent forecourt' : z > -24 ? (gate?.sealed ? 'The sealed gate' : 'The open gate')
       : player.body.end.x < -16.8 && player.body.start.y > 6 ? 'The scriptorium'
       : player.body.end.x > 18.4 && player.body.end.x < 28 && z < -43.9 && player.body.start.y < 6.5 ? 'The crypt'
       : player.body.end.x > 16.8 && player.body.end.x < 28 && player.body.start.y > 6 ? 'The ossuary chapel'
@@ -633,13 +671,13 @@ requestAnimationFrame(animate);
 // Read-only diagnostics for QA. Gameplay still uses real keyboard and mouse input.
 Object.defineProperty(window, '__fortress', { get: () => ({
   ready, active, started, completed, nearGate, fps, gateOpen: !gate?.sealed, indoors, game: game?.state,
-  areas: areas.map((a) => a.root.visible), tallOne: tallOne && { visible: tallOne.group.visible, armed: tallOne.armed, at: tallOne.group.position.toArray().map((n) => +n.toFixed(1)) },
+  areas: areas.map((a) => a.root.visible), vigil: vigil?.state, tallOne: tallOne && { visible: tallOne.group.visible, armed: tallOne.armed, at: tallOne.group.position.toArray().map((n) => +n.toFixed(1)) },
   player: { position: player.body.end.toArray(), grounded: player.grounded },
   draws: renderer.info.render.calls, triangles: renderer.info.render.triangles,
 }) });
 
 // Dev-only GPU benchmark: renders frames back-to-back, waiting for the GPU each time.
-if (import.meta.env.DEV) Object.assign(window, { __teleport: (x: number, z: number, y = 0, yaw?: number) => { player.reset([x, y, z]); if (yaw !== undefined) player.yaw = yaw; }, __bench: (frames = 60, part = 'all') => {
+if (import.meta.env.DEV) Object.assign(window, { __vigil: () => vigil, __teleport: (x: number, z: number, y = 0, yaw?: number) => { player.reset([x, y, z]); if (yaw !== undefined) player.yaw = yaw; }, __bench: (frames = 60, part = 'all') => {
   const gl = renderer.getContext();
   const view = started ? camera : preview;
   const saved = { bloom: post.bloom.enabled, shadows: renderer.shadowMap.enabled };

@@ -234,7 +234,19 @@ export function createFires(positions: THREE.Vector3[], sizes: number[] = []) {
   positions.forEach((p, i) => mesh.setMatrixAt(i, matrix.makeTranslation(p.x, p.y - .12 * (sizes[i] ?? 1), p.z)));
   mesh.frustumCulled = false;
   mesh.renderOrder = 5;
-  return { mesh, update(time: number) { uniforms.time.value = time; } };
+  const scales = positions.map(() => 1);
+  return {
+    mesh,
+    update(time: number) { uniforms.time.value = time; },
+    /** Shrinks one flame toward nothing (0) or back to full (1): a light being smothered. */
+    setScale(i: number, scale: number) {
+      if (Math.abs(scales[i] - scale) < .01) return;
+      scales[i] = scale;
+      const p = positions[i], s = Math.max(scale, .0001);
+      mesh.setMatrixAt(i, matrix.makeScale(s, s, s).setPosition(p.x, p.y - .12 * (sizes[i] ?? 1), p.z));
+      mesh.instanceMatrix.needsUpdate = true;
+    },
+  };
 }
 
 /** Sparks lifting off the braziers. */

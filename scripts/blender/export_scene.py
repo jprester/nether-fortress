@@ -134,7 +134,7 @@ def export(root):
     data['apparitions'] = json.loads(bpy.context.scene.get('apparitions', '[]'))
     data['cultists'] = json.loads(bpy.context.scene.get('cultists', '[]'))
     data['nav'] = json.loads(bpy.context.scene.get('nav', '[]'))
-    for name, key in [('HollowSource', 'hollow'), ('VigilSpawn', 'vigilSpawn')]:
+    for name, key in [('HollowSource', 'hollow'), ('VigilSpawn', 'vigilSpawn'), ('DojoHollow', 'dojoHollow'), ('DojoSpawn', 'dojoSpawn')]:
         if bpy.data.objects.get(name):
             data[key] = marker(name)
     if 'interiors' in bpy.context.scene:

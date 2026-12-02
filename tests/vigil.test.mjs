@@ -53,10 +53,15 @@ test('the Vigil is exported with its cult, routes and the Hollow', () => {
   assert.ok(Math.abs(player.body.start.y - .34 - sy) < .05);
 });
 
+const within = (id, p) => {
+  const [x0, x1, z0, z1, y0, y1] = level.areas.find((a) => a.id === id).bounds;
+  return p[0] > x0 && p[0] < x1 && p[2] > z0 && p[2] < z1 && p[1] > y0 - 1 && p[1] < y1 + 1;
+};
+
 test('every walkable point in the hall can be reached from the entry', () => {
   const { vigil } = setup();
   const from = new Vector3(sx, sy, sz - 2);
-  for (const p of level.nav) {
+  for (const p of level.nav.filter((n) => within('vigil', n))) {
     const route = vigil.senses.path(from, new Vector3(...p));
     assert.ok(route.length > 0, `no route to ${p}`);
   }
@@ -125,4 +130,52 @@ test('enough noise wakes the Hollow; it comes toward the noise, and the rite dri
   assert.ok(vigil.press(2));
   run(.1);
   assert.equal(vigil.state.hollow, 'returning');
+});
+
+test('the descent leads from the undercroft passage down to the Vigil', () => {
+  const camera = new PerspectiveCamera();
+  const player = new Player(camera, world);
+  // In the undercroft passage, in front of the doorway, facing south down the stair.
+  player.reset([-14, 0, -34]); player.yaw = 0; player.syncCamera();
+  player.keys.add('KeyW');
+  for (let i = 0; i < 60 * 14 && player.body.end.z > -61; i++) player.update(1 / 60);
+  assert.ok(player.body.end.z < -60.2, `stopped on the stair at z ${player.body.end.z.toFixed(1)}, y ${player.body.start.y.toFixed(1)}`);
+  // At the foot: turn east along the corridor into the entry alcove.
+  player.yaw = -Math.PI / 2;
+  for (let i = 0; i < 60 * 6 && player.body.end.x < 0; i++) player.update(1 / 60);
+  player.clearInput();
+  for (let i = 0; i < 60; i++) player.update(1 / 60);
+  assert.ok(player.body.end.x > -.5, `stopped in the corridor at x ${player.body.end.x.toFixed(1)}`);
+  assert.ok(Math.abs(player.body.start.y - .34 - sy) < .05, `not on the Vigil floor: ${player.body.start.y}`);
+});
+
+test('the dojo stages each scenario, and every point in it is reachable', async () => {
+  const { scenarios } = (await load('dojo.ts')).module;
+  const camera = new PerspectiveCamera();
+  const player = new Player(camera, world);
+  const dojo = createVigil(level, world, player, camera, hooks,
+    { area: 'dojo', spawn: level.dojoSpawn, hollow: level.dojoHollow, intro: '', wake: '' });
+  assert.ok(dojo, 'no dojo in level.json');
+  assert.equal(dojo.cultists.length, 0, 'the Vigil\'s cult leaked into the dojo');
+  player.reset(level.dojoSpawn);
+  const from = new Vector3(...level.dojoSpawn).add(new Vector3(0, 0, -2));
+  for (const p of level.nav.filter((n) => within('dojo', n))) assert.ok(dojo.senses.path(from, new Vector3(...p)).length > 0, `no route to ${p}`);
+  const list = scenarios(level.dojoSpawn[1]);
+  for (const scenario of list) {
+    dojo.stage(scenario.cultists, scenario);
+    assert.equal(dojo.cultists.length, scenario.cultists.length);
+    for (let i = 0; i < 60; i++) { player.update(1 / 60); dojo.update(1 / 60, i / 60, true, () => {}, () => {}); }
+    assert.ok(dojo.cultists.every((c) => c.alive), `${scenario.name}: someone died on staging`);
+  }
+  // The duel: it comes for you at once, without a bell.
+  const duel = list.find((sc) => sc.hunting);
+  player.reset(level.dojoSpawn);
+  let struck = false;
+  const quiet = { ...hooks, cue(name) { if (name === 'hit') struck = true; } };
+  const watched = createVigil(level, world, player, camera, quiet,
+    { area: 'dojo', spawn: level.dojoSpawn, hollow: level.dojoHollow, intro: '', wake: '' });
+  watched.stage(duel.cultists, duel);
+  for (let i = 0; i < 60 * 12 && !struck; i++) { player.update(1 / 60); watched.update(1 / 60, i / 60, true, () => {}, () => {}); }
+  assert.ok(struck, `the duelist never struck: ${JSON.stringify(watched.state.cultists)}`);
+  assert.equal(watched.cultists[0].data.id, 'duelist');
 });

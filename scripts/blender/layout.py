@@ -33,3 +33,17 @@ VIG_X0, VIG_X1, VIG_Z0, VIG_Z1 = -6.0, 6.0, -64.0, -82.0   # the hall's interior
 VIG_CEIL = VIG_Y+6.5
 VIG_PILLARS_X, VIG_PILLARS_Z = 3.4, [-67.5, -71.5, -75.5]
 VIG_CELL_DOOR_Z, VIG_SIDE_DOOR_Z = -71.0, -77.5       # east door to the sleeping cell, west door to the tablet
+
+# The descent: from the undercroft passage's south wall, two long flights down to the Vigil's entry alcove,
+# then a short corridor east that comes into the alcove from the side.
+DESC_X0, DESC_X1 = -14.8, -13.2                       # stair width 1.6, behind the hall's west wall
+DESC_DOOR_H = 2.6
+DESC_TOP_Z, DESC_LAND_Z0, DESC_LAND_Z1 = PASS_Z0-1.0, -47.0, -49.0   # first step; the mid landing (y halfway)
+DESC_CORR_Z0, DESC_CORR_Z1 = -60.1, -61.9             # the corridor at the bottom, x DESC_X0 .. the alcove
+DESC_HEAD = 3.0                                       # clearance over the step line
+
+# The dojo: a bare training hall far under the Vigil, reached only in debug mode (T). Lit east half, dark west half.
+DOJO_Y = -120.0                                       # below the deepest bedrock (-102), so no rock cuts in
+DOJO_X0, DOJO_X1, DOJO_Z0, DOJO_Z1 = -10.0, 10.0, -62.0, -86.0
+DOJO_CEIL = DOJO_Y+7.0
+DOJO_PILLARS_X, DOJO_PILLARS_Z = 3.5, [-70.0, -77.5]

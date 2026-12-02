@@ -4,7 +4,7 @@
  */
 export type Place = { name: string; at: [number, number, number]; yaw: number };
 
-/** [x, z, y] floor positions (y = 0 bridge and hall, 7 court level, 10.5 gallery, 4 crypt, -14 the Vigil) and the way to face. */
+/** [x, z, y] floor positions (y = 0 bridge and hall, 7 court level, 10.5 gallery, 4 crypt, -14 the Vigil, -120 the dojo) and the way to face. */
 export const PLACES: Place[] = [
   { name: 'Passage (start)', at: [0, 103, 0], yaw: 0 },
   { name: 'Bridge', at: [0, 50, 0], yaw: 0 },
@@ -17,7 +17,8 @@ export const PLACES: Place[] = [
   { name: 'Ossuary chapel', at: [17.8, -47.6, 7], yaw: -Math.PI / 2 },
   { name: 'Crypt', at: [26.4, -45.3, 4], yaw: Math.PI / 2 },
   { name: 'Keep door', at: [0, -52.5, 7], yaw: 0 },
-  { name: 'The Vigil (combat test)', at: [0, -60.5, -14], yaw: 0 },
+  { name: 'The Vigil', at: [0, -60.5, -14], yaw: 0 },
+  { name: 'Descent (top)', at: [-14, -35.9, 0], yaw: 0 },
 ];
 
 export type DebugActions = {
@@ -26,6 +27,8 @@ export type DebugActions = {
   openGate(): void;
   strike(): void;
   status(): string;
+  /** Keys that belong to wherever you are (the dojo's scenarios); checked first. True if used. */
+  local?(code: string): boolean;
 };
 
 export function installDebug(actions: DebugActions) {
@@ -39,13 +42,15 @@ export function installDebug(actions: DebugActions) {
       <div><kbd>G</kbd>open the gate</div>
       <div><kbd>L</kbd>lightning now</div>
       <div><kbd>R</kbd>restart</div>
+      <div><kbd>T</kbd>the dojo (and back)</div>
     </div>
+    <div class="debug-keys" id="debug-local"></div>
     <pre id="debug-status"></pre>`;
   document.body.appendChild(panel);
   // On the title and pause screens the panel is hidden; a badge says debug mode is on.
   const badge = document.createElement('div');
   badge.id = 'debug-badge';
-  badge.innerHTML = '<strong>DEBUG MODE</strong> · <kbd>1</kbd>–<kbd>0</kbd> <kbd>K</kbd> places · <kbd>V</kbd> the Vigil · <kbd>F</kbd> fly · <kbd>G</kbd> gate · <kbd>L</kbd> lightning';
+  badge.innerHTML = '<strong>DEBUG MODE</strong> · <kbd>1</kbd>–<kbd>0</kbd> <kbd>K</kbd> places · <kbd>V</kbd> the Vigil · <kbd>T</kbd> dojo · <kbd>F</kbd> fly · <kbd>G</kbd> gate · <kbd>L</kbd> lightning';
   document.body.appendChild(badge);
   const fly = panel.querySelector<HTMLElement>('#debug-fly')!;
   const status = panel.querySelector<HTMLElement>('#debug-status')!;
@@ -54,6 +59,7 @@ export function installDebug(actions: DebugActions) {
   setInterval(() => { status.textContent = actions.status(); }, 250);
   /** Returns true if the key was a debug key. */
   return (code: string) => {
+    if (actions.local?.(code)) return true;
     const digit = /^Digit(\d)$/.exec(code);
     if (digit) {
       const index = digit[1] === '0' ? 9 : Number(digit[1]) - 1;

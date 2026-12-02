@@ -104,7 +104,10 @@ def undercroft():
     # The passage between the gate buttresses, east to the hall's barred west door.
     slab('Undercroft floor', (w0, PASS_X1), (-1, 0), (PASS_Z0-.5, PASS_Z1+.5), mat, solid=True)
     slab('Undercroft wall', (w0, PASS_X1), (0, 4.6), (PASS_Z1, PASS_Z1+.5), mat, solid=True)
-    slab('Undercroft wall', (UND_X1, PASS_X1), (0, 4.6), (PASS_Z0-.5, PASS_Z0), mat, solid=True)
+    # The south wall, open where the descent to the Vigil begins (built in vigil.py).
+    slab('Undercroft wall', (UND_X1, DESC_X0), (0, 4.6), (PASS_Z0-.5, PASS_Z0), mat, solid=True)
+    slab('Undercroft wall', (DESC_X1, PASS_X1), (0, 4.6), (PASS_Z0-.5, PASS_Z0), mat, solid=True)
+    slab('Undercroft wall', (DESC_X0, DESC_X1), (DESC_DOOR_H, 4.6), (PASS_Z0-.5, PASS_Z0), mat, solid=True)
     slab('Undercroft wall', (w0, UND_X0), (0, 4.6), (PASS_Z0, PASS_Z1), mat, solid=True)
     slab('Undercroft roof', (w0, PASS_X1), (4.6, 5.2), (PASS_Z0-.5, PASS_Z1+.5), roof, solid=True)
     # The stair up to the scriptorium floor, under its own sloped ceiling until the stairwell opens.

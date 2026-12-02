@@ -19,6 +19,7 @@ from layout import *  # noqa: F401,F403
 import scriptorium
 import ossuary
 import vigil
+import dojo
 
 root = Path(arguments().project_root)
 
@@ -488,6 +489,8 @@ scriptorium.build()
 ossuary.build()
 # --- The Vigil: the cult's watch hall under the keep (combat test slice) -----------------
 vigil.build()
+# --- The dojo: a training hall far below, reached only in debug mode ------------------------
+dojo.build()
 
 marker('PlayerSpawn',(0,0,103))
 bpy.context.scene['interactables'] = json.dumps(INTERACTABLES)

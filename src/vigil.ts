@@ -16,10 +16,21 @@ import type { Cue } from './audio';
  *   fought. Noise wakes it (fights, the bell, the rite); it drifts toward the last loud sound, smothering
  *   the lights near it, lingers, and goes back. If it reaches you, you die.
  * - **Death** is waking again in the dark at the hall's entry (in the full game: on the bridge).
+ *
+ * The same rules run in the dojo (dojo.ts), a debug-only training hall that stages its own cultists: a zone is
+ * one streamed area with its own spawn, Hollow and walkable points, and only the one you are near is awake.
  */
 export type VigilLevel = {
   cultists?: CultistData[]; nav?: number[][]; hollow?: number[]; vigilSpawn?: number[];
+  dojoHollow?: number[]; dojoSpawn?: number[];
   areas?: { id: string; bounds: number[] }[]; torches: number[][]; candles?: number[][];
+};
+/** Which streamed area the rules run in, where you wake, where the Hollow sleeps, and what to say. */
+export type Zone = {
+  area: string; spawn?: number[]; hollow?: number[];
+  intro: string; wake: string;
+  /** A fill light to share with another zone (the scene keeps a fixed number of lights). */
+  fill?: THREE.PointLight;
 };
 export type VigilHooks = {
   cue(name: Cue, at?: THREE.Vector3, rate?: number): void;
@@ -40,14 +51,21 @@ const WOUND_TIME = 25;
 const DISTURB = { quiet: .12, fight: .45, wounded: .35, ring: .45, rite: .65, run: .004 };
 const HOLLOW_SPEED = 1.3, HOLLOW_KILL = 1.5, HOLLOW_DARK = 8.5, HOLLOW_LINGER = 7;
 
-export function createVigil(level: VigilLevel, world: Octree, player: Player, camera: THREE.Camera, hooks: VigilHooks) {
-  const entry = level.areas?.find((a) => a.id === 'vigil');
-  if (!entry || !level.cultists?.length || !level.vigilSpawn) return undefined;
+const VIGIL: (level: VigilLevel) => Zone = (level) => ({
+  area: 'vigil', spawn: level.vigilSpawn, hollow: level.hollow,
+  intro: 'Left click: the blade. Right click: the light rite. C: crouch.',
+  wake: 'You wake in the dark at the entry. The vigil goes on as if you had never come.',
+});
+
+export function createVigil(level: VigilLevel, world: Octree, player: Player, camera: THREE.Camera, hooks: VigilHooks,
+  zone: Zone = VIGIL(level)) {
+  const entry = level.areas?.find((a) => a.id === zone.area);
+  if (!entry || !zone.spawn) return undefined;
   const [x0, x1, z0, z1, y0, y1] = entry.bounds;
   const inside = (p: THREE.Vector3, margin = 0) =>
     p.x > x0 - margin && p.x < x1 + margin && p.z > z0 - margin && p.z < z1 + margin && p.y > y0 - 1 && p.y < y1 + 1;
   const group = new THREE.Group();
-  const spawn = level.vigilSpawn;
+  const spawn = zone.spawn;
 
   // --- Sight lines and routes -------------------------------------------------------------------
   const ray = new THREE.Ray(), direction = new THREE.Vector3();
@@ -67,7 +85,7 @@ export function createVigil(level: VigilLevel, world: Octree, player: Player, ca
     return [.5, 1.3].every((h) => clear(a.copy(from).setY(from.y + h), b.copy(to).setY(to.y + h)))
       && [1, -1].every((s) => clear(a.copy(from).setY(from.y + .9).addScaledVector(side, s), b.copy(to).setY(to.y + .9).addScaledVector(side, s)));
   }
-  const nodes = (level.nav ?? []).map((p) => new THREE.Vector3().fromArray(p));
+  const nodes = (level.nav ?? []).map((p) => new THREE.Vector3().fromArray(p)).filter((p) => inside(p));
   let edges: number[][] | undefined;
   function graph() {
     // Built on first use, once the collision world exists: every pair of points that can see each other.
@@ -122,15 +140,16 @@ export function createVigil(level: VigilLevel, world: Octree, player: Player, ca
   // A soft warm bounce from the braziers over the whole hall, so the room reads; it is not counted as light to
   // hide from (lightAt), and it dims with the flames when the Hollow passes. Kept in the scene at all times (with
   // no intensity when away) so the shaders never recompile for a change in the number of lights.
-  const fill = new THREE.PointLight('#a3592c', 0, 26, 1.1);
-  fill.position.set(0, spawn[1] + 5.2 - .34, -72.5);
+  const fill = zone.fill ?? new THREE.PointLight('#a3592c', 0, 26, 1.1);
+  const fillAt = new THREE.Vector3((x0 + x1) / 2, spawn[1] + 5.2 - .34, (z0 + z1) / 2 + .5);
 
   // --- The cult --------------------------------------------------------------------------------
-  const cultists = level.cultists.map((data) => new Cultist(data));
+  const cultists = (level.cultists ?? []).filter((d) => inside(new THREE.Vector3().fromArray(d.route[0]))).map((data) => new Cultist(data));
   cultists.forEach((c) => group.add(c.group));
+  let model: GLTF | undefined;
 
   // --- The Hollow ------------------------------------------------------------------------------
-  const source = new THREE.Vector3().fromArray(level.hollow ?? spawn);
+  const source = new THREE.Vector3().fromArray(zone.hollow ?? spawn);
   const hollow = {
     state: 'asleep' as 'asleep' | 'coming' | 'lingering' | 'returning',
     position: source.clone(), target: source.clone(), route: [] as THREE.Vector3[], timer: 0, presence: 0,
@@ -171,7 +190,9 @@ export function createVigil(level: VigilLevel, world: Octree, player: Player, ca
   camera.add(blade.group);
   const riteLight = new THREE.PointLight('#e9e4ff', 0, 16, 1.4);
   group.add(riteLight);
-  let rite = 1, cooldown = 0, swing = 0, wounded = 0, harm = 0, dying = -1, waking = 0, entered = false;
+  let rite = 1, cooldown = 0, swing = 0, wounded = 0, harm = 0, dying = -1, waking = 0, entered = false, shown = false;
+  /** Practice (the dojo): what would kill only flashes the view red. And how disturbed the Hollow starts. */
+  let deathless = false, restless = 0, spared = 0, hunting: string[] = [];
   const forward = new THREE.Vector3(), to = new THREE.Vector3(), chest = new THREE.Vector3();
   const down = new THREE.Vector3(), below = new THREE.Vector3(0, -1, 0);
 
@@ -220,14 +241,22 @@ export function createVigil(level: VigilLevel, world: Octree, player: Player, ca
   }
   function die() {
     if (dying >= 0) return;
+    if (deathless) {
+      harm = 1;
+      if (spared <= 0) hooks.notify('That would have killed you. (No death: I)');
+      spared = 2.5;
+      return;
+    }
     dying = 0;
     player.clearInput();
   }
   function reset() {
     cultists.forEach((c) => c.reset());
+    const start = new THREE.Vector3().fromArray(spawn);
+    cultists.filter((c) => hunting.includes(c.data.id)).forEach((c) => c.alarm(start));
     Object.assign(hollow, { state: 'asleep', timer: 0, presence: 0, route: [] });
     hollow.position.copy(source); hollow.target.copy(source);
-    disturbance = 0; drawTimer = 0; rite = 1; cooldown = 0; wounded = 0; harm = 0; flash = 0; swing = 0;
+    disturbance = restless; drawTimer = 0; rite = 1; cooldown = 0; wounded = 0; harm = 0; flash = 0; swing = 0;
   }
 
   return {
@@ -251,7 +280,26 @@ export function createVigil(level: VigilLevel, world: Octree, player: Player, ca
     noise,
     reset,
     /** Puts the cultists' bodies on once cultist.glb has loaded. */
-    dress(model: GLTF) { cultists.forEach((c) => c.dress(model)); },
+    dress(gltf: GLTF) { model = gltf; cultists.forEach((c) => c.dress(gltf)); },
+    /** Replaces the cult with a new set and starts over (the dojo's scenarios). */
+    stage(list: CultistData[], options: { restless?: number; hunting?: string[] } = {}) {
+      cultists.forEach((c) => group.remove(c.group));
+      cultists.length = 0;
+      for (const data of list) {
+        const c = new Cultist(data);
+        if (model) c.dress(model);
+        cultists.push(c); group.add(c.group);
+      }
+      restless = options.restless ?? 0; hunting = options.hunting ?? [];
+      reset();
+      dying = -1; waking = 0;
+    },
+    /** Practice mode: nothing kills. Returns the new setting. */
+    toggleDeathless() { deathless = !deathless; return deathless; },
+    /** Practice: the rite is ready again now. */
+    refillRite() { rite = 1; },
+    /** Where you arrive and wake. */
+    spawn,
     /** The player's own footsteps: how far they carry depends on the gait. */
     footstep() {
       if (!inside(camera.position)) return;
@@ -268,15 +316,23 @@ export function createVigil(level: VigilLevel, world: Octree, player: Player, ca
       const here = inside(camera.position);
       group.visible = inside(camera.position, 20);
       blade.group.visible = here && dying < 0;
+      // The sounds, the fill light and the rite's sigil are shared with the other zone: only the zone you are
+      // near drives them, and it lets go of them once, as you leave.
+      if (!group.visible) {
+        if (shown) { shown = false; hooks.presence(source, 0); hooks.sleeper?.(source, 0); hooks.rite?.(rite, false); fill.intensity = 0; }
+        return;
+      }
+      shown = true;
       hooks.rite?.(rite, here && dying < 0 && active);
-      fill.intensity = group.visible ? 16 * lightScale(fill.position) : 0;
-      if (!group.visible) { hooks.presence(source, 0); hooks.sleeper?.(source, 0); return; }
+      fill.position.copy(fillAt);
+      fill.intensity = 16 * lightScale(fill.position);
       if (here && !entered && active) {
         entered = true;
-        hooks.notify('The Vigil (combat test). Left click: blade. Right click: light rite. C: crouch.');
+        hooks.notify(zone.intro);
       }
       if (!active) return;
       cooldown = Math.max(0, cooldown - dt);
+      spared = Math.max(0, spared - dt);
       rite = Math.min(1, rite + dt / RITE_RECHARGE);
       flash = Math.max(0, flash - dt * 1.6);
       riteLight.intensity = flash * flash * 900;
@@ -354,7 +410,7 @@ export function createVigil(level: VigilLevel, world: Octree, player: Player, ca
           player.reset([spawn[0], spawn[1], spawn[2]]);
           reset();
           hooks.cue('wake', camera.position);
-          hooks.notify('You wake in the dark at the entry. The vigil goes on as if you had never come.');
+          hooks.notify(zone.wake);
         }
       } else if (waking > 0) { waking = Math.max(0, waking - dt); fade(waking / 2.5); }
     },

@@ -5,12 +5,13 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { Octree } from 'three/addons/math/Octree.js';
 import { Player } from './player';
-import { AtmosphereAudio } from './audio';
+import { AtmosphereAudio, type Cue } from './audio';
 import { clusterCandles, createGate, createShafts, interiorAmount } from './hall';
 import { Game, type Interactable } from './game';
 import { createTallOne, type ApparitionData } from './apparition';
 import { installDebug } from './debug';
 import { createVigil, type VigilLevel } from './vigil';
+import { scenarios } from './dojo';
 import { bindSettingsPanel, loadSettings, type Quality } from './settings';
 import { MOON_DIRECTION, createEmbers, createEnvironment, createFires, createMist, createPost, createSky } from './atmosphere';
 
@@ -147,6 +148,13 @@ let gate: ReturnType<typeof createGate> | undefined;
 let game: Game | undefined;
 let tallOne: ReturnType<typeof createTallOne> | undefined;
 let vigil: ReturnType<typeof createVigil> | undefined;
+/** The debug-only training hall: the Vigil's rules with staged scenarios. */
+let dojo: ReturnType<typeof createVigil> | undefined;
+/** Every place the combat rules run; only the one you are near is awake. */
+let zones: NonNullable<typeof vigil>[] = [];
+let beforeDojo: { at: [number, number, number]; yaw: number } | undefined;
+let deathless = false;
+let dojoScenarios = scenarios(-120);
 const fadeView = $('#fade'), harmView = $('#harm');
 const riteView = $('#rite');
 let riteReady = true;
@@ -237,7 +245,7 @@ function reset() {
   gateBlocking = true;
   game?.reset();
   tallOne?.reset();
-  vigil?.reset();
+  zones.forEach((z) => z.reset());
   if (level.interactables?.some((i) => i.id === 'seal_ossuary')) sealGlow.intensity = 5;
   rebuildWorld(true);
   completed = false;
@@ -277,7 +285,7 @@ document.addEventListener('pointerlockchange', () => {
 document.addEventListener('pointerlockerror', () => { if (!active) begin(true); });
 canvas.addEventListener('mousedown', (event) => {
   // In the Vigil the mouse fights: left the blade, right the light rite (drag-look keeps the left button).
-  if (active && !(dragLook && event.button === 0) && vigil?.press(event.button)) { event.preventDefault(); return; }
+  if (active && !(dragLook && event.button === 0) && zones.some((z) => z.press(event.button))) { event.preventDefault(); return; }
   if (active && dragLook && event.button === 0) { dragging = true; event.preventDefault(); }
 });
 canvas.addEventListener('contextmenu', (event) => event.preventDefault());
@@ -328,7 +336,47 @@ const debugKey = params.has('debug') ? installDebug({
   strike() { sky.strikeWithin(0); },
   status() {
     const p = player.body.start;   // feet, in the same terms as the places list
-    return `x ${p.x.toFixed(1)}  y ${(p.y - .34).toFixed(1)}  z ${p.z.toFixed(1)}\n${fps} FPS · ${renderer.info.render.calls} draws\nindoors ${indoors.toFixed(2)} · seals ${game?.seals ?? 0}${player.flying ? ' · flying' : ''}`;
+    const inDojo = !!dojo?.inside();
+    const local = document.getElementById('debug-local');
+    if (local && local.dataset.dojo !== String(inDojo)) {
+      local.dataset.dojo = String(inDojo);
+      local.innerHTML = inDojo ? `<strong>DOJO</strong>${dojoScenarios.map((sc, i) => `<div><kbd>${i + 1}</kbd>${sc.name}</div>`).join('')}
+        <div><kbd>I</kbd>no death: <span id="debug-deathless">${deathless ? 'ON' : 'off'}</span></div><div><kbd>O</kbd>the rite, ready</div>` : '';
+    }
+    // In a combat zone: what each cultist is doing, and the Hollow.
+    const zone = zones.find((z) => z.inside())?.state;
+    const fight = zone ? `\n${zone.cultists.map((c) => `${c.id} ${c.mode} ${c.suspicion}`).join('\n')}\nhollow ${zone.hollow} · disturbed ${zone.disturbance}\nlight ${zone.light} · rite ${zone.rite}` : '';
+    return `x ${p.x.toFixed(1)}  y ${(p.y - .34).toFixed(1)}  z ${p.z.toFixed(1)}\n${fps} FPS · ${renderer.info.render.calls} draws\nindoors ${indoors.toFixed(2)} · seals ${game?.seals ?? 0}${player.flying ? ' · flying' : ''}${fight}`;
+  },
+  local(code) {
+    // T: to the dojo, and back to where you were.
+    if (code === 'KeyT' && dojo) {
+      if (dojo.inside() && beforeDojo) { player.reset(beforeDojo.at); player.yaw = beforeDojo.yaw; beforeDojo = undefined; notify('Back from the dojo.'); }
+      else if (!dojo.inside()) {
+        beforeDojo = { at: [player.body.start.x, player.body.start.y - .34, player.body.start.z], yaw: player.yaw };
+        player.reset(dojo.spawn); player.yaw = 0;
+      }
+      player.syncCamera();
+      return true;
+    }
+    if (!dojo?.inside()) return false;
+    const digit = /^Digit(\d)$/.exec(code);
+    const scenario = digit && dojoScenarios[Number(digit[1]) - 1];
+    if (scenario) {
+      dojo.stage(scenario.cultists, { restless: scenario.restless, hunting: scenario.hunting });
+      player.reset(dojo.spawn); player.yaw = 0; player.syncCamera();
+      notify(`${scenario.name}. ${scenario.brief}`);
+      return true;
+    }
+    if (code === 'KeyI') {
+      deathless = dojo.toggleDeathless();
+      const label = document.getElementById('debug-deathless');
+      if (label) label.textContent = deathless ? 'ON' : 'off';
+      notify(deathless ? 'No death: on. What would kill you only flashes red.' : 'No death: off.');
+      return true;
+    }
+    if (code === 'KeyO') { dojo.refillRite(); notify('The rite is ready.'); return true; }
+    return digit !== null;   // the other digits would teleport away; in the dojo they do nothing
   },
 }) : undefined;
 
@@ -444,14 +492,14 @@ async function load() {
       chapelBounds = haunt.bounds;
     }
     // The Vigil, the combat test slice under the keep.
-    vigil = createVigil(level, world, player, camera, {
-      cue: (name, at, rate) => audio.cue(name, at, rate),
-      step: (at) => audio.stepAt(at),
-      presence: (at, amount) => audio.presence(at, amount),
-      sleeper: (at, level) => audio.sleeper(at, level),
+    const combat = {
+      cue: (name: Cue, at?: THREE.Vector3, rate?: number) => audio.cue(name, at, rate),
+      step: (at: THREE.Vector3) => audio.stepAt(at),
+      presence: (at: THREE.Vector3, amount: number) => audio.presence(at, amount),
+      sleeper: (at: THREE.Vector3, level: number) => audio.sleeper(at, level),
       notify,
-      flame: (index, scale) => fires?.setScale(index, scale),
-      rite: (charge, shown) => {
+      flame: (index: number, scale: number) => fires?.setScale(index, scale),
+      rite: (charge: number, shown: boolean) => {
         riteView.hidden = !shown;
         if (!shown) return;
         riteView.style.setProperty('--charge', charge.toFixed(3));
@@ -460,11 +508,21 @@ async function load() {
         riteView.classList.toggle('ready', ready);
         riteReady = ready;
       },
+    };
+    // The Vigil, the cult's hall under the keep, reached down the stair from the undercroft.
+    vigil = createVigil(level, world, player, camera, combat);
+    // The dojo, a training hall far below it (debug mode only); it shares the Vigil's fill light.
+    dojo = createVigil(level, world, player, camera, combat, {
+      area: 'dojo', spawn: level.dojoSpawn, hollow: level.dojoHollow, fill: vigil?.fill,
+      intro: 'The dojo. 1 to 7: scenarios. I: no death. O: the rite, ready. T: back to where you were.',
+      wake: 'You wake in the niche. The scenario starts over.',
     });
-    if (vigil) {
-      scene.add(vigil.group, vigil.fill); scene.add(camera);
-      const dressed = vigil;
-      loader.loadAsync(`${import.meta.env.BASE_URL}models/cultist.glb`).then((model) => dressed.dress(model))
+    zones = [vigil, dojo].filter((z) => !!z);
+    if (dojo) dojoScenarios = scenarios(dojo.spawn[1]);
+    if (zones.length) {
+      zones.forEach((z) => scene.add(z.group));
+      scene.add(zones[0].fill, camera);
+      loader.loadAsync(`${import.meta.env.BASE_URL}models/cultist.glb`).then((model) => zones.forEach((z) => z.dress(model)))
         .catch((error) => console.error('cultist.glb', error));
     }
     if (level.chapelLight) {
@@ -563,7 +621,7 @@ function assignTorchLights(view: THREE.Camera, time: number) {
     const fade = THREE.MathUtils.clamp((edge - Math.sqrt(torchDistance[index])) / 5, 0, 1);
     // Braziers roar; candle clusters only waver, so nearby walls do not pulse.
     const flicker = strength >= 1 ? Math.sin(time * 3.1 + index * 7) * 2.4 + Math.sin(time * 6.7 + index) * 1.1 + Math.sin(time * 1.3 + index * 2) * 1.2 : Math.sin(time * 2.1 + index * 3) * .9 + Math.sin(time * 4.7 + index) * .5;
-    light.intensity = (30 + flicker) * fade * strength * (low ? .6 : 1) * (vigil?.lightScale(torchPositions[index]) ?? 1);
+    light.intensity = (30 + flicker) * fade * strength * (low ? .6 : 1) * zones.reduce((scale, z) => scale * z.lightScale(torchPositions[index]), 1);
   });
 }
 
@@ -618,7 +676,7 @@ function animate(now: number) {
     area.root.visible = p.x > x0 - AREA_MARGIN && p.x < x1 + AREA_MARGIN && p.z > z0 - AREA_MARGIN && p.z < z1 + AREA_MARGIN
       && (y0 === undefined || (p.y > y0 - 2 && p.y < y1 + 2));
   }
-  vigil?.update(dt, time, active && ready, (v) => { fadeView.style.opacity = String(v); }, (v) => { harmView.style.opacity = String(v); });
+  zones.forEach((z) => z.update(dt, time, active && ready, (v) => { fadeView.style.opacity = String(v); }, (v) => { harmView.style.opacity = String(v); }));
   shafts?.update(time);
   updateMist(time);
   fires?.update(time);
@@ -628,12 +686,13 @@ function animate(now: number) {
   if (active && ready) {
     accumulator += dt;
     oldPosition.copy(player.body.end);
-    while (accumulator >= fixedDt) { if (!vigil?.frozen) player.update(fixedDt); accumulator -= fixedDt; }
-    if (player.body.start.y < -30 && !player.flying) { reset(); notify('The chasm returned you to the passage.'); }
+    while (accumulator >= fixedDt) { if (!zones.some((z) => z.frozen)) player.update(fixedDt); accumulator -= fixedDt; }
+    // Fallen into the chasm (the dojo, far under the keep, is solid floor, not a fall).
+    if (player.body.start.y < -30 && !player.flying && !dojo?.inside()) { reset(); notify('The chasm returned you to the passage.'); }
     const walked = Math.hypot(player.body.end.x - oldPosition.x, player.body.end.z - oldPosition.z);
     if (player.grounded) {
       stepDistance += walked;
-      if (stepDistance > 1.6) { audio.footstep(); vigil?.footstep(); stepDistance = 0; }   // a shorter, wary stride
+      if (stepDistance > 1.6) { audio.footstep(); zones.forEach((z) => z.footstep()); stepDistance = 0; }   // a shorter, wary stride
     }
     camera.getWorldDirection(facing);
     toGate.copy(gatePosition).sub(camera.position);
@@ -644,11 +703,13 @@ function animate(now: number) {
     prompt.hidden = !promptText;
     if (promptText && prompt.dataset.text !== promptText) { prompt.dataset.text = promptText; prompt.innerHTML = `<kbd>E</kbd> ${promptText}`; }
     const z = player.body.end.z;
-    $('#location-name').textContent = player.body.start.y < -8 ? 'The vigil' : z > 85 ? 'The forgotten passage' : z > 69 ? 'The outer gatehouse' : z > 6 ? 'The crossing' : z > -14 ? 'The silent forecourt' : z > -24 ? (gate?.sealed ? 'The sealed gate' : 'The open gate')
+    const { x } = player.body.end, feet = player.body.start.y;
+    $('#location-name').textContent = feet < -30 ? 'The dojo' : (x < -12.6 && x > -15.4 && z < -35.6 && feet < 1 && feet > -16) || (feet < -10 && x < -2 && z > -62.5 && z < -59.5) ? 'The descent'
+      : feet < -8 ? 'The vigil' : z > 85 ? 'The forgotten passage' : z > 69 ? 'The outer gatehouse' : z > 6 ? 'The crossing' : z > -14 ? 'The silent forecourt' : z > -24 ? (gate?.sealed ? 'The sealed gate' : 'The open gate')
       : player.body.end.x < -16.8 && player.body.start.y > 6 ? 'The scriptorium'
       : player.body.end.x > 18.4 && player.body.end.x < 28 && z < -43.9 && player.body.start.y < 6.5 ? 'The crypt'
       : player.body.end.x > 16.8 && player.body.end.x < 28 && player.body.start.y > 6 ? 'The ossuary chapel'
-      : player.body.end.x < -9.4 && z < -32 ? 'The undercroft'
+      : player.body.end.x < -9.4 && z < -32 && feet < 5 ? 'The undercroft'
       : player.body.start.y > 5.5 && z < -44.6 ? 'The inner court' : player.body.end.x > 9.4 ? 'The hidden stair' : 'The hall of arrival';
   }
   const view = started ? camera : preview;
@@ -671,13 +732,13 @@ requestAnimationFrame(animate);
 // Read-only diagnostics for QA. Gameplay still uses real keyboard and mouse input.
 Object.defineProperty(window, '__fortress', { get: () => ({
   ready, active, started, completed, nearGate, fps, gateOpen: !gate?.sealed, indoors, game: game?.state,
-  areas: areas.map((a) => a.root.visible), vigil: vigil?.state, tallOne: tallOne && { visible: tallOne.group.visible, armed: tallOne.armed, at: tallOne.group.position.toArray().map((n) => +n.toFixed(1)) },
+  areas: areas.map((a) => a.root.visible), vigil: vigil?.state, dojo: dojo?.state, tallOne: tallOne && { visible: tallOne.group.visible, armed: tallOne.armed, at: tallOne.group.position.toArray().map((n) => +n.toFixed(1)) },
   player: { position: player.body.end.toArray(), grounded: player.grounded },
   draws: renderer.info.render.calls, triangles: renderer.info.render.triangles,
 }) });
 
 // Dev-only GPU benchmark: renders frames back-to-back, waiting for the GPU each time.
-if (import.meta.env.DEV) Object.assign(window, { __vigil: () => vigil, __teleport: (x: number, z: number, y = 0, yaw?: number) => { player.reset([x, y, z]); if (yaw !== undefined) player.yaw = yaw; }, __bench: (frames = 60, part = 'all') => {
+if (import.meta.env.DEV) Object.assign(window, { __vigil: () => vigil, __dojo: () => dojo, __teleport: (x: number, z: number, y = 0, yaw?: number) => { player.reset([x, y, z]); if (yaw !== undefined) player.yaw = yaw; }, __bench: (frames = 60, part = 'all') => {
   const gl = renderer.getContext();
   const view = started ? camera : preview;
   const saved = { bloom: post.bloom.enabled, shadows: renderer.shadowMap.enabled };

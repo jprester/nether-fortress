@@ -1,6 +1,6 @@
 # Nether Fortress — Project Plan
 
-*Last updated: 28 November 2026. The settled design (premise, story, core rules) is in [DESIGN.md](DESIGN.md); it overrides older ideas below.*
+*Last updated: 2 December 2026. The settled design (premise, story, core rules) is in [DESIGN.md](DESIGN.md); it overrides older ideas below.*
 
 ## Vision
 
@@ -11,7 +11,7 @@ You play a member of an **Order** that guards the realms, sent after a cult that
 ### Pillars
 
 1. **Leave it to the imagination.** What is unseen is scarier than any model. Use sound, light, silhouettes and suggestion before showing anything. (Settled decision: visible monsters were tried and removed.)
-2. **Fragile, not powerful.** The player survives through stealth, light management and escape. Only the cultists, who are human, can be fought, and every fight is loud and bright (on trial in the Vigil; see [DESIGN.md](DESIGN.md#combat-on-trial-the-vigil-branch-combat-slice)).
+2. **Fragile, not powerful.** The player survives through stealth, light management and escape. Only the cultists, who are human, can be fought, and every fight is loud and bright (settled after the Vigil trial; see [DESIGN.md](DESIGN.md#combat-settled-the-vigil)).
 3. **Magic is a bargain.** Every spell buys safety now and costs something later, such as sanity, attention or corruption.
 4. **The place is the main character.** Black gothic architecture, an alien storm sky and a sense of a faraway, wrong world.
 5. **Atmosphere first, then systems.** Each new feature must keep the current mood intact and the frame rate high.
@@ -80,7 +80,8 @@ Live at https://www.jankoprester.com/nether-fortress/. It is a short walk from t
 3. **The last seal: the Cisterns**, below the crypt's grate and the court's well: "where the water goes down and does not come up". The big horror set-piece: total darkness except what you carry, so it likely needs the first carried light (a candle or lantern, maybe the first spell). A good home for the second glimpse-tier entity (the Hollow, which swallows light).
    - Then **the nave** inside the keep, the largest volume in the silhouette.
    - Settled: the three seals are the cult's own keys to its inner sanctum in the keep, where the summoning happens.
-4. **The combat trial: the Vigil** (branch `combat-slice`). A pillared hall under the keep with three cultists, the blade, the light rite and the Hollow, reached from the debug panel (`V`). The cultists are a rigged Mixamo body in a generated robe (`npm run cultist:build`, `scripts/blender/cultist_model.py`); it uses Mixamo's Mannequin and its clips (idle, walk, praying, search, slash, getting hit, falling back death) from the `Mannequin/` folder, borrows the run and the bell gesture from other characters, and poses cowering in code. Play it, then decide: keep combat, keep only the blade, or drop it. If kept, the Vigil connects to the fortress (perhaps from the undercroft) and the cult appears elsewhere.
+4. **Combat: the Vigil** (branch `combat-slice`; combat kept on 2 December 2026). A pillared hall under the keep with three cultists, the blade, the light rite and the Hollow. It is reached by **the descent**: an open doorway in the undercroft passage's south wall, marked by the cult's glyph and a few candles, then two long flights with a torchlit landing and a corridor into the Vigil's entry alcove (the bedrock is carved out along it at export). Debug `V` still jumps there. The cultists are a rigged Mixamo body in a generated robe (`npm run cultist:build`, `scripts/blender/cultist_model.py`); it uses Mixamo's Mannequin and its clips (idle, walk, praying, search, slash, getting hit, falling back death) from the `Mannequin/` folder, borrows the run and the bell gesture from other characters, and poses cowering in code. Next: merge the branch to `main`, and decide where else the cult appears.
+   - **The dojo** (debug mode only, `T` to go and come back): a bare training hall far below everything (y -120, under the deepest bedrock), with a lit east half, a dark west half, pillars, a low wall, an altar and a recess for the Hollow. Keys `1` to `7` stage scenarios (`src/dojo.ts`): back cut, duel, kneeler, light and shadow, the bell, the Hollow, everything. `I` turns death off, `O` makes the rite ready. The debug panel lists each cultist's state. The same rules run as in the Vigil (`src/vigil.ts` takes a zone).
 5. **An intro moment.** A short arrival sequence: a slow camera drift over the abyss to the passage, the music swelling, a line of narration or a journal entry setting up the apprentice's purpose.
 
 ### Threats: seen as little as possible
